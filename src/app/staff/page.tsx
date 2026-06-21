@@ -57,6 +57,7 @@ export default async function StaffHome() {
         <Tile href="/staff/waitlist" title="Waitlist" desc="Live queue & walk-ins" />
         <Tile href="/staff/sale" title="Sell products" desc="Walk-in retail, GST bill" />
         <Tile href="/staff/gift-cards" title="Gift cards" desc="Sell & redeem stored-value cards" />
+        <Tile href="/staff/packages" title="Packages" desc="Prepaid session bundles" />
         <Tile href="/staff/customers" title="Customers" desc="Visit history, spend & loyalty" />
         <Tile href="/staff/inventory" title="Inventory" desc="Stock levels & low-stock alerts" />
         <Tile href="/staff/messages" title="Messages" desc="WhatsApp confirmations & reminders" />

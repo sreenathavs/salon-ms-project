@@ -11,6 +11,7 @@ import {
 import { recordEarnings } from "@/lib/commissions/record";
 import { redeemGiftCard } from "@/lib/giftcards/redeem";
 import { resolveCoupon, recordCouponRedemption } from "@/lib/coupons/apply";
+import { isUsable, statusAfterConsume } from "@/lib/packages/engine";
 
 const METHODS = ["upi", "cash", "card"];
 
@@ -52,6 +53,7 @@ export async function issueInvoice(formData: FormData): Promise<void> {
   const formStylistId = String(formData.get("stylistId") ?? "").trim() || null;
   const giftCode = String(formData.get("giftCode") ?? "").trim();
   const couponCode = String(formData.get("couponCode") ?? "").trim();
+  const usePackageId = String(formData.get("usePackageId") ?? "").trim();
   if (!appointmentId || !METHODS.includes(method)) {
     redirect(`/staff/checkout/${appointmentId}?error=` + encodeURIComponent("Pick a payment method."));
   }
@@ -111,12 +113,32 @@ export async function issueInvoice(formData: FormData): Promise<void> {
     .maybeSingle();
   const depositPaise = deposit?.amount_paise ?? 0;
 
+  // Redeem a prepaid package session for this service? Validate it belongs to the
+  // customer and covers this service; the service line is then billed at ₹0 (it
+  // was taxed when the package was sold — a single-purpose voucher).
+  let packageApplied: { id: string; sessions_total: number; sessions_used: number } | null = null;
+  if (usePackageId) {
+    const { data: pkg } = await supabase
+      .from("customer_packages")
+      .select("id, sessions_total, sessions_used, status, expires_at, service_id, customer_id")
+      .eq("id", usePackageId)
+      .maybeSingle();
+    if (
+      pkg &&
+      pkg.customer_id === appt!.customer_id &&
+      pkg.service_id === appt!.service_id &&
+      isUsable(pkg)
+    ) {
+      packageApplied = { id: pkg.id, sessions_total: pkg.sessions_total, sessions_used: pkg.sessions_used };
+    }
+  }
+
   const items = [
     {
-      description: service!.name,
+      description: packageApplied ? `${service!.name} (package)` : service!.name,
       hsnSac: service!.hsn_sac,
       qty: 1,
-      unitInclPaise: service!.price_paise,
+      unitInclPaise: packageApplied ? 0 : service!.price_paise,
       gstRatePct: Number(service!.gst_rate),
       serviceId: service!.id,
     },
@@ -217,6 +239,23 @@ export async function issueInvoice(formData: FormData): Promise<void> {
         p_invoice_id: invoice!.id,
       });
     }
+  }
+
+  // Consume a package session (the service was billed at ₹0 above).
+  if (packageApplied) {
+    await supabase
+      .from("customer_packages")
+      .update({
+        sessions_used: packageApplied.sessions_used + 1,
+        status: statusAfterConsume(packageApplied),
+      })
+      .eq("id", packageApplied.id);
+    await supabase.from("package_redemptions").insert({
+      customer_package_id: packageApplied.id,
+      organization_id: appt!.organization_id,
+      invoice_id: invoice!.id,
+      appointment_id: appt!.id,
+    });
   }
 
   // Record the coupon use (drives usage limits).

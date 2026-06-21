@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getStaffContext } from "@/lib/staff/context";
 import { computeInvoice, formatINR } from "@/lib/billing/gst";
 import { upiIntentUrl } from "@/lib/billing/upi";
+import { isUsable, sessionsLeft, type PackageState } from "@/lib/packages/engine";
 import { issueInvoice } from "./actions";
 
 export default async function CheckoutPage({
@@ -28,7 +29,7 @@ export default async function CheckoutPage({
 
   const { data: apptRaw } = await supabase
     .from("appointments")
-    .select("id, branch_id, service_id, status, stylist_id, customers(name, phone)")
+    .select("id, branch_id, service_id, status, stylist_id, customer_id, customers(name, phone)")
     .eq("id", params.appointmentId)
     .maybeSingle();
   if (!apptRaw) notFound();
@@ -36,6 +37,7 @@ export default async function CheckoutPage({
     branch_id: string;
     service_id: string;
     stylist_id: string | null;
+    customer_id: string;
     customers: { name: string | null; phone: string } | null;
   };
 
@@ -76,6 +78,15 @@ export default async function CheckoutPage({
     .eq("is_active", true)
     .order("name");
   const stylists = (stylistRows ?? []) as { id: string; name: string }[];
+
+  // Prepaid packages this customer can redeem for this exact service.
+  const { data: pkgRows } = await supabase
+    .from("customer_packages")
+    .select("id, name, sessions_total, sessions_used, status, expires_at")
+    .eq("customer_id", appt.customer_id)
+    .eq("service_id", appt.service_id)
+    .eq("status", "active");
+  const packages = ((pkgRows ?? []) as (PackageState & { id: string; name: string })[]).filter((p) => isUsable(p));
 
   // Deposit already collected for this booking (credited against the bill).
   const { data: deposit } = await supabase
@@ -154,6 +165,23 @@ export default async function CheckoutPage({
 
       <form action={issueInvoice} style={{ display: "grid", gap: 12, marginTop: 16 }}>
         <input type="hidden" name="appointmentId" value={params.appointmentId} />
+
+        {packages.length > 0 && (
+          <div className="card" style={{ margin: 0, background: "#f0fdf4", borderColor: "#bbf7d0" }}>
+            <label style={{ display: "grid", gap: 4 }}>
+              <span style={{ fontWeight: 700, fontSize: 14 }}>🎟️ Prepaid package</span>
+              <select name="usePackageId" defaultValue="" style={inputStyle}>
+                <option value="">Don&apos;t use a package — bill normally</option>
+                {packages.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    Redeem 1 session · {p.name} ({sessionsLeft(p)} left)
+                  </option>
+                ))}
+              </select>
+              <span className="muted" style={{ fontSize: 12 }}>The service is then billed at ₹0 (already paid in the package).</span>
+            </label>
+          </div>
+        )}
 
         {products.length > 0 && (
           <fieldset style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 12, margin: 0, display: "grid", gap: 8 }}>

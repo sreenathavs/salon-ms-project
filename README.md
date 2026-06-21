@@ -44,6 +44,7 @@ Copy-Item .env.example .env.local
 #       supabase/migrations/0011_commissions_tips.sql
 #       supabase/migrations/0012_gift_cards.sql
 #       supabase/migrations/0013_coupons.sql
+#       supabase/migrations/0014_packages.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -304,6 +305,24 @@ in [src/lib/reports/gst.ts](src/lib/reports/gst.ts); intra-state tax splits into
 CGST+SGST, inter-state into IGST. These are a **working summary to file from**, not
 an automated filing.
 
+### Phase 3 — Prepaid packages
+
+Sell prepaid session bundles (e.g. "5 facials") and spend them down at the till:
+
+```
+/staff/packages              admin: package catalogue (service, sessions, price, validity); sell to a customer
+/staff/checkout/[id]         redeem 1 session when the booked service matches → that line is billed at ₹0
+/staff/customers/[id]        a customer's packages & sessions remaining
+```
+
+**GST treatment:** a package for a *specific* service is a single-purpose voucher,
+so the time of supply is the **sale** — selling one issues a normal GST invoice
+(taxed at the service's rate). Redeeming a session then bills that service at **₹0**
+(already taxed), so there's no double charge and no revenue double-count. Each
+redemption decrements the balance and logs a `package_redemptions` row; pure
+helpers (sessions left, usable, status) live in
+[src/lib/packages/engine.ts](src/lib/packages/engine.ts).
+
 ### Phase 1 (finished) — front desk: admin, calendar, POS & GST invoices
 
 The staff/owner side now exists end-to-end under `/staff` (all RLS-scoped — staff
@@ -359,7 +378,7 @@ src/
     stylists/         # Phase 2 stylist profiles + "book the look" + reviews
     review/           # Phase 2 customer review flow (rate a completed visit)
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
-                      #   reports, messages, inventory, sale, payroll, gift-cards, coupons
+                      #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -382,6 +401,8 @@ src/
     apply.ts          # resolve a code (lookup + usage limits) and record a redemption
   lib/reports/
     gst.ts            # pure GST aggregations (rate/HSN summary, register) + CSV builder
+  lib/packages/
+    engine.ts         # pure prepaid-package helpers: sessions left, usable, status
   lib/payments/
     provider.ts       # provider-agnostic PaymentProvider interface
     stub.ts           # sandbox adapter (settles inline, no real charge)
@@ -413,6 +434,7 @@ supabase/
     0011_commissions_tips.sql   # stylist commission rates, tips, earnings ledger
     0012_gift_cards.sql         # stored-value gift cards + redemption ledger
     0013_coupons.sql            # discount codes / festival offers + redemption log
+    0014_packages.sql           # prepaid session packages + redemption log
 ```
 
 ## Multi-tenancy model

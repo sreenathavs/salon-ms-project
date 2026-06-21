@@ -230,3 +230,28 @@ cross join (values
 ) as c(code, description, kind, percent_off, amount_off_paise, max_discount_paise, min_subtotal_paise, days_valid, usage_limit, per_customer_limit)
 where o.name = 'Glow & Co.'
 on conflict (organization_id, code) do nothing;
+
+-- -----------------------------------------------------------------------------
+-- Phase 3: a package template + a demo purchase (5 Glow Facials, Isha Reddy, one
+-- session already used) so the catalogue, checkout redemption and customer view
+-- all have data to show.
+-- -----------------------------------------------------------------------------
+with tpl as (
+  insert into package_templates (
+    organization_id, branch_id, name, service_id, sessions, price_paise, validity_days
+  )
+  select b.organization_id, b.id, 'Glow Facial ×5', sv.id, 5, 600000, 180
+  from branches b
+  join services sv on sv.branch_id = b.id and sv.name = 'Express Glow Facial'
+  where b.name = 'Glow & Co. — Banjara Hills'
+  returning id, organization_id, branch_id, service_id, name, sessions, price_paise
+)
+insert into customer_packages (
+  organization_id, branch_id, template_id, customer_id, service_id, name,
+  sessions_total, sessions_used, purchased_paise, expires_at
+)
+select
+  t.organization_id, t.branch_id, t.id, cu.id, t.service_id, t.name,
+  t.sessions, 1, t.price_paise, now() + interval '180 days'
+from tpl t
+join customers cu on cu.organization_id = t.organization_id and cu.phone = '+919800000001';

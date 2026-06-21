@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getStaffContext } from "@/lib/staff/context";
 import { formatINR } from "@/lib/billing/gst";
 import { effectiveStatus, type GiftCardState } from "@/lib/giftcards/engine";
+import { sessionsLeft, effectiveStatus as packageStatus, type PackageState } from "@/lib/packages/engine";
 
 const STATUS_LABEL: Record<string, string> = {
   booked: "Booked", confirmed: "Confirmed", completed: "Completed",
@@ -30,7 +31,7 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
     .maybeSingle();
   if (!customer) notFound();
 
-  const [{ data: acct }, { data: apptRaw }, { data: invData }, { data: cardData }] = await Promise.all([
+  const [{ data: acct }, { data: apptRaw }, { data: invData }, { data: cardData }, { data: pkgData }] = await Promise.all([
     supabase
       .from("loyalty_accounts")
       .select("points_balance, lifetime_points, tier, current_streak")
@@ -53,6 +54,11 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
       .select("code, balance_paise, status, expires_at")
       .eq("customer_id", customer.id)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("customer_packages")
+      .select("id, name, sessions_total, sessions_used, status, expires_at")
+      .eq("customer_id", customer.id)
+      .order("created_at", { ascending: false }),
   ]);
 
   const appts = (apptRaw ?? []) as unknown as {
@@ -61,6 +67,7 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
   }[];
   const invoices = (invData ?? []) as { id: string; number: string; total_paise: number; status: string; created_at: string }[];
   const giftCards = (cardData ?? []) as (GiftCardState & { code: string })[];
+  const packages = (pkgData ?? []) as (PackageState & { id: string; name: string })[];
 
   const completed = appts.filter((a) => a.status === "completed").length;
   const spend = invoices.filter((i) => i.status === "paid").reduce((s, i) => s + i.total_paise, 0);
@@ -99,6 +106,24 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
                 <span>
                   <strong>{formatINR(c.balance_paise)}</strong>
                   <span className="muted" style={{ fontSize: 12, textTransform: "capitalize" }}> · {effectiveStatus(c)}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {/* Packages */}
+      {packages.length > 0 && (
+        <>
+          <h2 style={{ fontSize: 16, marginTop: 22, marginBottom: 8 }}>Packages</h2>
+          <div style={{ display: "grid", gap: 8 }}>
+            {packages.map((p) => (
+              <div key={p.id} className="card" style={{ margin: 0, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontWeight: 600 }}>{p.name}</span>
+                <span>
+                  <strong>{sessionsLeft(p)}</strong>
+                  <span className="muted" style={{ fontSize: 12 }}> / {p.sessions_total} left · {packageStatus(p)}</span>
                 </span>
               </div>
             ))}
