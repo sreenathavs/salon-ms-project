@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { awardBookingPoints } from "@/lib/loyalty/award";
 
 /** Bounce back to the slot picker with a user-facing error message. */
 function failBooking(serviceId: string, message: string): never {
@@ -39,7 +40,7 @@ export async function createBooking(formData: FormData): Promise<void> {
   // 2. Load the service to get org/branch/duration.
   const { data: service } = await admin
     .from("services")
-    .select("id, organization_id, branch_id, duration_min")
+    .select("id, organization_id, branch_id, duration_min, price_paise")
     .eq("id", serviceId)
     .eq("is_active", true)
     .single();
@@ -94,6 +95,20 @@ export async function createBooking(formData: FormData): Promise<void> {
     .select("id")
     .single();
   if (!appt) failBooking(serviceId, "Could not confirm your booking. Try again.");
+
+  // 6. Award loyalty points (Phase 2). Best-effort — a loyalty hiccup must never
+  //    fail a confirmed booking; the award is idempotent per appointment.
+  try {
+    await awardBookingPoints(admin, {
+      organizationId: service.organization_id,
+      customerId,
+      appointmentId: appt.id,
+      amountPaise: service.price_paise,
+      visitInstant: start,
+    });
+  } catch {
+    // swallow — booking is already committed; points can be reconciled later.
+  }
 
   redirect(`/book/confirmed?id=${appt.id}`);
 }

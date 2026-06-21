@@ -28,3 +28,19 @@ cross join (values
   ('Classic Mani + Pedi',       'Nails',    120000, 75),
   ('Beard Sculpt & Trim',       'Grooming', 40000,  30)
 ) as s(name, category, price_paise, duration_min);
+
+-- -----------------------------------------------------------------------------
+-- Phase 2: loyalty reward catalog for the seeded brand.
+-- value: discount_amount -> paise off; discount_percent -> percent; freebie -> 0.
+-- -----------------------------------------------------------------------------
+insert into loyalty_rewards (organization_id, name, description, cost_points, kind, value, min_tier)
+select o.id, r.name, r.description, r.cost_points, r.kind::loyalty_reward_kind, r.value, r.min_tier::loyalty_tier
+from organizations o
+cross join (values
+  ('₹100 off your next visit', 'Use at checkout',          100, 'discount_amount',  10000, 'bronze'),
+  ('Free beard trim add-on',   'Pairs with any haircut',   150, 'freebie',          0,     'bronze'),
+  ('10% off any service',      'One service per visit',    250, 'discount_percent', 10,    'silver'),
+  ('₹500 off colour & care',   'Premium services',         500, 'discount_amount',  50000, 'gold'),
+  ('Free Express Glow Facial', 'Our Gen Z favourite',      900, 'freebie',          0,     'platinum')
+) as r(name, description, cost_points, kind, value, min_tier)
+where o.name = 'Glow & Co.';

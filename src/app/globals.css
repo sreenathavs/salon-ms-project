@@ -4,6 +4,7 @@
   --muted: #6b6577;
   --accent: #7c3aed;
   --card: #f7f5fb;
+  --border: #ece8f3;
   --radius: 14px;
 }
 
@@ -14,6 +15,7 @@
     --muted: #a39db3;
     --accent: #a78bfa;
     --card: #17131f;
+    --border: #2a2436;
   }
 }
 

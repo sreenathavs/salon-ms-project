@@ -32,6 +32,7 @@ Copy-Item .env.example .env.local
 # 3. Run the database migration + seed
 #    Option A — Supabase SQL editor: paste, in order:
 #       supabase/migrations/0001_init_multitenant.sql
+#       supabase/migrations/0002_loyalty.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -57,6 +58,26 @@ Open http://localhost:3000 and walk the Phase 1 booking flow:
 /book/confirmed        success screen
 ```
 
+### Phase 2 — Gamified loyalty
+
+Confirming a booking now also credits loyalty points (best-effort, idempotent
+per appointment). Customers see their balance, tier, and streak — and redeem
+points for vouchers:
+
+```
+/rewards               balance, tier progress, visit streak, reward catalog
+/rewards/redeemed      issued voucher code (show at the salon)
+```
+
+The rules (earn rate, tiers, streaks, multipliers) live in
+[src/lib/loyalty/engine.ts](src/lib/loyalty/engine.ts) as pure functions; the
+award/redeem persistence is in `src/lib/loyalty/award.ts` and
+`src/app/rewards/actions.ts`. Earn = 1 pt / ₹10, ×1.0–1.5 by tier (Bronze →
+Platinum on lifetime points), plus a milestone bonus every 3rd visit within a
+45-day window. Customer-facing reads/writes go service-role (a customer is not
+an org member), same as booking. **Deposits / paid redemptions are deferred** —
+no payment gateway is wired in this phase.
+
 The booking write uses `SUPABASE_SERVICE_ROLE_KEY` server-side (a client isn't an
 org member, so RLS would otherwise block the insert) — make sure it's set in
 `.env.local`.
@@ -70,12 +91,17 @@ src/
     page.tsx          # landing — "Book your look in < 60s"
     book/page.tsx     # Phase 1 booking stub (service picker, reads Supabase)
     globals.css       # design tokens, dark mode, thumb-friendly components
+    rewards/          # Phase 2 loyalty: balance/tier/streak + redeem flow
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
+  lib/loyalty/
+    engine.ts         # pure rules: points, tiers, streaks, multipliers
+    award.ts          # credit points for a visit (service-role, idempotent)
 supabase/
   migrations/
     0001_init_multitenant.sql   # schema + RLS (HQ → franchisee → branch)
+    0002_loyalty.sql            # loyalty accounts, ledger, rewards, redemptions
 ```
 
 ## Multi-tenancy model
