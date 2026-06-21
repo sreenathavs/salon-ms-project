@@ -29,18 +29,37 @@ npm install
 Copy-Item .env.example .env.local
 # then edit .env.local with your Supabase URL + keys
 
-# 3. Run the database migration
-#    Option A — Supabase SQL editor: paste supabase/migrations/0001_init_multitenant.sql
+# 3. Run the database migration + seed
+#    Option A — Supabase SQL editor: paste, in order:
+#       supabase/migrations/0001_init_multitenant.sql
+#       supabase/seed.sql
 #    Option B — Supabase CLI:
-#      supabase link --project-ref <your-ref>
-#      supabase db push
+#       supabase link --project-ref <your-ref>
+#       supabase db push      # migrations
+#       # then run seed.sql in the SQL editor (or `supabase db reset` to auto-seed)
 
-# 4. Start the dev server
+# 4. Enable phone auth
+#    Supabase dashboard -> Authentication -> Providers -> Phone (enable).
+#    (Built-in SMS is NOT DLT-compliant — swap a DLT provider before launch.)
+
+# 5. Start the dev server
 npm run dev
 ```
 
-Open http://localhost:3000 — the landing page links to the `/book` flow, which
-reads the live service catalog from Supabase.
+Open http://localhost:3000 and walk the Phase 1 booking flow:
+
+```
+/                      landing — "Book your look in < 60s"
+/book                  pick a service (live catalog)
+/book/[serviceId]      pick a date + available time slot
+/login                 mobile-OTP login (prompted at confirm if needed)
+/book/[serviceId]/confirm   review + confirm (server action writes the booking)
+/book/confirmed        success screen
+```
+
+The booking write uses `SUPABASE_SERVICE_ROLE_KEY` server-side (a client isn't an
+org member, so RLS would otherwise block the insert) — make sure it's set in
+`.env.local`.
 
 ## Project structure
 

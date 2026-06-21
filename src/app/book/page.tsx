@@ -41,13 +41,18 @@ export default async function BookPage() {
 
       {services && services.length > 0 ? (
         services.map((s) => (
-          <div key={s.id} className="card">
+          <Link
+            key={s.id}
+            href={`/book/${s.id}`}
+            className="card"
+            style={{ display: "block", textDecoration: "none", color: "var(--fg)" }}
+          >
             <strong>{s.name}</strong>
             <div className="muted">
               {s.duration_min} min · {formatINR(s.price_paise)}{" "}
               <span style={{ fontSize: 12 }}>(incl. GST)</span>
             </div>
-          </div>
+          </Link>
         ))
       ) : (
         <div className="card">
