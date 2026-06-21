@@ -55,6 +55,10 @@ export default async function StaffHome() {
       <div style={{ display: "grid", gap: 12, marginTop: 8 }}>
         <Tile href="/staff/calendar" title="Today's calendar" desc="Appointments, walk-ins, check-out" />
         <Tile href="/staff/waitlist" title="Waitlist" desc="Live queue & walk-ins" />
+        <Tile href="/staff/customers" title="Customers" desc="Visit history, spend & loyalty" />
+        {ctx.isAdmin && (
+          <Tile href="/staff/reports" title="Reports" desc="Revenue, GST, top services & ratings" />
+        )}
         {ctx.isAdmin && (
           <Tile href="/staff/settings" title="Settings" desc="Salon, services, staff, GST & UPI" />
         )}

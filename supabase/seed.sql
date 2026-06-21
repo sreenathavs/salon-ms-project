@@ -95,3 +95,49 @@ cross join (values
   )
 ) as st(name, title, bio, specialties, avatar_url, portfolio_urls, instagram, rating)
 where b.name = 'Glow & Co. — Banjara Hills';
+
+-- -----------------------------------------------------------------------------
+-- Phase 2: a few past visits + reviews so the demo stylist profiles, CRM and
+-- reports show real data. These are walk-in style customer records keyed by
+-- phone (no auth.users), exactly like the front desk creates at booking time.
+-- -----------------------------------------------------------------------------
+with ins_cust as (
+  insert into customers (organization_id, phone, name)
+  select o.id, c.phone, c.name
+  from organizations o
+  cross join (values
+    ('+919800000001', 'Isha Reddy'),
+    ('+919800000002', 'Karan Shah'),
+    ('+919800000003', 'Naomi George')
+  ) as c(phone, name)
+  where o.name = 'Glow & Co.'
+  on conflict (organization_id, phone) do update set name = excluded.name
+  returning id, phone
+),
+seed_rows as (
+  select * from (values
+    ('+919800000001', 'Signature Haircut & Style', 'Aanya Kapoor', 20, 5, 'Best balayage in Hyderabad, obsessed! '),
+    ('+919800000002', 'Beard Sculpt & Trim',       'Rohan Mehta',  12, 5, 'Cleanest fade + hot-towel finish. Will be back.'),
+    ('+919800000003', 'Express Glow Facial',        'Meera Nair',    6, 4, 'Glass skin achieved. Booking again next month.')
+  ) as t(phone, service_name, stylist_name, days_ago, rating, comment)
+),
+ins_appt as (
+  insert into appointments (organization_id, branch_id, customer_id, service_id, stylist_id, starts_at, ends_at, status)
+  select
+    b.organization_id, b.id, cu.id, sv.id, st.id,
+    now() - (sr.days_ago || ' days')::interval,
+    now() - (sr.days_ago || ' days')::interval + (sv.duration_min || ' minutes')::interval,
+    'completed'
+  from seed_rows sr
+  join branches b   on b.name = 'Glow & Co. — Banjara Hills'
+  join ins_cust cu  on cu.phone = sr.phone
+  join services sv  on sv.branch_id = b.id and sv.name = sr.service_name
+  join stylists st  on st.branch_id = b.id and st.name = sr.stylist_name
+  returning id, organization_id, branch_id, customer_id, service_id, stylist_id
+)
+insert into reviews (organization_id, branch_id, appointment_id, customer_id, stylist_id, service_id, rating, comment)
+select ia.organization_id, ia.branch_id, ia.id, ia.customer_id, ia.stylist_id, ia.service_id, sr.rating, sr.comment
+from ins_appt ia
+join ins_cust cu on cu.id = ia.customer_id
+join seed_rows sr on sr.phone = cu.phone
+on conflict (appointment_id) do nothing;

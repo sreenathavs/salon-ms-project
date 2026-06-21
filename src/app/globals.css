@@ -61,6 +61,27 @@ html, body {
 
 .muted { color: var(--muted); }
 
+/* Star rating widget (CSS-only; no client JS). Inputs are in reverse order so
+   `:checked ~ label` / hover fills the star and everything to its left. */
+.star-rating {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  font-size: 38px;
+  line-height: 1;
+}
+.star-rating input { position: absolute; opacity: 0; width: 0; height: 0; }
+.star-rating label {
+  cursor: pointer;
+  padding: 2px 3px;
+  color: var(--border);
+}
+.star-rating label::before { content: "\2605"; } /* ★ */
+.star-rating label:hover,
+.star-rating label:hover ~ label,
+.star-rating input:checked ~ label { color: #f59e0b; }
+.star-rating input:focus-visible + label { outline: 2px solid var(--accent); border-radius: 4px; }
+
 /* Print: invoices should render clean on white, hiding nav/actions. */
 @media print {
   .no-print { display: none !important; }

@@ -37,6 +37,7 @@ Copy-Item .env.example .env.local
 #       supabase/migrations/0004_stylists.sql
 #       supabase/migrations/0005_waitlist.sql
 #       supabase/migrations/0006_admin_pos.sql
+#       supabase/migrations/0007_reviews.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -120,6 +121,42 @@ The booking write uses `SUPABASE_SERVICE_ROLE_KEY` server-side (a client isn't a
 org member, so RLS would otherwise block the insert) — make sure it's set in
 `.env.local`.
 
+### Phase 2 — Reviews & ratings
+
+After a completed visit, a customer rates the experience (and the artist):
+
+```
+/review/[appointmentId]   1–5 stars + optional note (gated on the customer's mobile)
+```
+
+The review is keyed to the appointment (one per visit, editable), written
+service-role (a customer isn't an org member). Real ratings then roll up onto
+the public **stylist profile** (live average + recent comments, falling back to
+the seeded rating until the first review lands) and into the staff reports. The
+aggregation is pure ([src/lib/reviews/engine.ts](src/lib/reviews/engine.ts)).
+Staff hand out the review link post-checkout via an **"Ask for a ⭐ review"**
+`wa.me` button on the invoice (absolute link built from the request host).
+
+### Phase 2 — Customer CRM
+
+```
+/staff/customers        searchable list: visit count, last visit, lifetime spend
+/staff/customers/[id]   profile: loyalty tier/points, full visit history, invoices
+```
+
+RLS-scoped (staff are org members), with per-customer visits/spend aggregated
+in-app from appointments + invoices.
+
+### Phase 2 — Reports (owner/manager)
+
+```
+/staff/reports          today + month revenue, GST collected, avg ticket,
+                        top services, appointment outcomes, customer rating
+```
+
+Admin-gated, per-branch. A working summary built from paid invoices, line items,
+appointments and reviews (IST day/month windows) — not a GSTR filing.
+
 ### Phase 1 (finished) — front desk: admin, calendar, POS & GST invoices
 
 The staff/owner side now exists end-to-end under `/staff` (all RLS-scoped — staff
@@ -172,8 +209,9 @@ src/
     book/page.tsx     # Phase 1 booking stub (service picker, reads Supabase)
     globals.css       # design tokens, dark mode, thumb-friendly components
     rewards/          # Phase 2 loyalty: balance/tier/streak + redeem + invite
-    stylists/         # Phase 2 stylist profiles + "book the look"
-    staff/            # Phase 1 front desk: home, setup, settings, calendar, checkout, invoice, waitlist
+    stylists/         # Phase 2 stylist profiles + "book the look" + reviews
+    review/           # Phase 2 customer review flow (rate a completed visit)
+    staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers, reports
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -181,6 +219,8 @@ src/
     engine.ts         # pure rules: points, tiers, streaks, multipliers, referral
     award.ts          # credit points for a visit / bonus (service-role, idempotent)
     referral.ts       # attribute + reward referrals on first booking
+  lib/reviews/
+    engine.ts         # pure rating aggregation: average, histogram, stars
   lib/billing/
     gst.ts            # pure GST-inclusive split, invoice numbering, ₹ formatting
     upi.ts            # gateway-free upi://pay intent builder
@@ -197,6 +237,7 @@ supabase/
     0004_stylists.sql           # stylist profiles + appointments.stylist_id
     0005_waitlist.sql           # walk-in & waitlist queue
     0006_admin_pos.sql          # branch settings, staff invites, POS invoices + GST
+    0007_reviews.sql            # post-visit reviews & ratings
 ```
 
 ## Multi-tenancy model

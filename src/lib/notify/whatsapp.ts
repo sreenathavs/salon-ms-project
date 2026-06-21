@@ -41,6 +41,20 @@ export function bookingConfirmationText(opts: {
   );
 }
 
+/** Post-visit review request. `reviewUrl` is the absolute /review/<id> link. */
+export function reviewRequestText(opts: {
+  salonName: string;
+  reviewUrl: string;
+  customerName?: string | null;
+}): string {
+  const hi = opts.customerName ? `Hi ${opts.customerName}, ` : "";
+  return (
+    `${hi}thanks for visiting ${opts.salonName}! 💜\n` +
+    `We'd love a quick rating — it takes 10 seconds and helps us (and your artist) a lot:\n` +
+    `${opts.reviewUrl}`
+  );
+}
+
 /** Bill / invoice message. */
 export function invoiceText(opts: {
   salonName: string;

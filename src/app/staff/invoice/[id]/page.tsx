@@ -1,15 +1,17 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getStaffContext } from "@/lib/staff/context";
 import { formatINR } from "@/lib/billing/gst";
-import { waLink, invoiceText } from "@/lib/notify/whatsapp";
+import { waLink, invoiceText, reviewRequestText } from "@/lib/notify/whatsapp";
 import { PrintButton } from "./PrintButton";
 
 type Invoice = {
   id: string;
   number: string;
   branch_id: string;
+  appointment_id: string | null;
   gstin: string | null;
   subtotal_paise: number;
   discount_paise: number;
@@ -48,7 +50,7 @@ export default async function InvoicePage({ params }: { params: { id: string } }
   const { data: invRaw } = await supabase
     .from("invoices")
     .select(
-      "id, number, branch_id, gstin, subtotal_paise, discount_paise, cgst_paise, sgst_paise, igst_paise, total_paise, payment_method, status, created_at, customers(name, phone)",
+      "id, number, branch_id, appointment_id, gstin, subtotal_paise, discount_paise, cgst_paise, sgst_paise, igst_paise, total_paise, payment_method, status, created_at, customers(name, phone)",
     )
     .eq("id", params.id)
     .maybeSingle();
@@ -64,10 +66,26 @@ export default async function InvoicePage({ params }: { params: { id: string } }
   ]);
   const items = (itemsRaw ?? []) as Item[];
 
+  const salonName = branch?.name ?? "the salon";
   const waUrl = waLink(
     inv.customers?.phone ?? null,
-    invoiceText({ salonName: branch?.name ?? "the salon", number: inv.number, totalPaise: inv.total_paise }),
+    invoiceText({ salonName, number: inv.number, totalPaise: inv.total_paise }),
   );
+
+  // Post-visit review ask — absolute link so it works from the customer's phone.
+  let reviewWaUrl: string | null = null;
+  if (inv.appointment_id) {
+    const h = headers();
+    const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+    const proto = h.get("x-forwarded-proto") ?? "https";
+    if (host) {
+      const reviewUrl = `${proto}://${host}/review/${inv.appointment_id}`;
+      reviewWaUrl = waLink(
+        inv.customers?.phone ?? null,
+        reviewRequestText({ salonName, reviewUrl, customerName: inv.customers?.name }),
+      );
+    }
+  }
 
   return (
     <main className="container">
@@ -80,6 +98,18 @@ export default async function InvoicePage({ params }: { params: { id: string } }
           </a>
         </div>
       </div>
+
+      {reviewWaUrl && (
+        <a
+          href={reviewWaUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="no-print btn"
+          style={{ marginTop: 12, background: "transparent", color: "var(--accent)", border: "1px solid var(--border)" }}
+        >
+          Ask for a ⭐ review on WhatsApp
+        </a>
+      )}
 
       <div className="card" style={{ marginTop: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>

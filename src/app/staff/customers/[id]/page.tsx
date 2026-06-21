@@ -1,0 +1,137 @@
+import Link from "next/link";
+import { redirect, notFound } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { getStaffContext } from "@/lib/staff/context";
+import { formatINR } from "@/lib/billing/gst";
+
+const STATUS_LABEL: Record<string, string> = {
+  booked: "Booked", confirmed: "Confirmed", completed: "Completed",
+  cancelled: "Cancelled", no_show: "No-show",
+};
+
+function fmtDateTime(iso: string): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit",
+    hour12: true, timeZone: "Asia/Kolkata",
+  }).format(new Date(iso));
+}
+
+export default async function CustomerDetailPage({ params }: { params: { id: string } }) {
+  const ctx = await getStaffContext();
+  if (!ctx) redirect(`/login?next=/staff/customers/${params.id}`);
+  if (ctx.memberships.length === 0) redirect("/staff");
+
+  const supabase = createClient();
+  const { data: customer } = await supabase
+    .from("customers")
+    .select("id, name, phone, organization_id, created_at")
+    .eq("id", params.id)
+    .maybeSingle();
+  if (!customer) notFound();
+
+  const [{ data: acct }, { data: apptRaw }, { data: invData }] = await Promise.all([
+    supabase
+      .from("loyalty_accounts")
+      .select("points_balance, lifetime_points, tier, current_streak")
+      .eq("customer_id", customer.id)
+      .maybeSingle(),
+    supabase
+      .from("appointments")
+      .select("id, status, starts_at, services(name), stylists(name)")
+      .eq("customer_id", customer.id)
+      .order("starts_at", { ascending: false })
+      .limit(50),
+    supabase
+      .from("invoices")
+      .select("id, number, total_paise, status, created_at")
+      .eq("customer_id", customer.id)
+      .order("created_at", { ascending: false })
+      .limit(50),
+  ]);
+
+  const appts = (apptRaw ?? []) as unknown as {
+    id: string; status: string; starts_at: string;
+    services: { name: string } | null; stylists: { name: string } | null;
+  }[];
+  const invoices = (invData ?? []) as { id: string; number: string; total_paise: number; status: string; created_at: string }[];
+
+  const completed = appts.filter((a) => a.status === "completed").length;
+  const spend = invoices.filter((i) => i.status === "paid").reduce((s, i) => s + i.total_paise, 0);
+
+  return (
+    <main className="container">
+      <Link href="/staff/customers" className="muted" style={{ textDecoration: "none" }}>← Customers</Link>
+      <h1 style={{ fontSize: 22, marginTop: 12, marginBottom: 2 }}>{customer.name ?? customer.phone}</h1>
+      <p className="muted" style={{ marginTop: 0 }}>
+        {customer.phone} · since {new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date(customer.created_at))}
+      </p>
+
+      {/* Snapshot */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+        <Stat label="Visits" value={String(completed)} />
+        <Stat label="Spent" value={formatINR(spend)} />
+        <Stat label="Points" value={acct ? String(acct.points_balance) : "0"} />
+      </div>
+      {acct && (
+        <div className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span style={{ fontWeight: 700, textTransform: "capitalize" }}>{acct.tier} tier</span>
+          <span className="muted" style={{ fontSize: 13 }}>
+            {acct.lifetime_points} lifetime pts{acct.current_streak > 0 ? ` · 🔥 ${acct.current_streak}-visit streak` : ""}
+          </span>
+        </div>
+      )}
+
+      {/* Visit history */}
+      <h2 style={{ fontSize: 16, marginTop: 22, marginBottom: 8 }}>Visit history</h2>
+      {appts.length === 0 ? (
+        <div className="card"><span className="muted">No appointments yet.</span></div>
+      ) : (
+        <div style={{ display: "grid", gap: 8 }}>
+          {appts.map((a) => (
+            <div key={a.id} className="card" style={{ margin: 0, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span>
+                <div style={{ fontWeight: 600 }}>{a.services?.name ?? "Service"}</div>
+                <div className="muted" style={{ fontSize: 13 }}>
+                  {fmtDateTime(a.starts_at)}{a.stylists?.name ? ` · ${a.stylists.name}` : ""}
+                </div>
+              </span>
+              <span className="muted" style={{ fontSize: 12, fontWeight: 600 }}>{STATUS_LABEL[a.status] ?? a.status}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Invoices */}
+      {invoices.length > 0 && (
+        <>
+          <h2 style={{ fontSize: 16, marginTop: 22, marginBottom: 8 }}>Invoices</h2>
+          <div style={{ display: "grid", gap: 8 }}>
+            {invoices.map((i) => (
+              <Link
+                key={i.id}
+                href={`/staff/invoice/${i.id}`}
+                className="card"
+                style={{ margin: 0, display: "flex", justifyContent: "space-between", alignItems: "center", textDecoration: "none", color: "var(--fg)" }}
+              >
+                <span>
+                  <div style={{ fontWeight: 600 }}>{i.number}</div>
+                  <div className="muted" style={{ fontSize: 13, textTransform: "capitalize" }}>{i.status}</div>
+                </span>
+                <span style={{ fontWeight: 700 }}>{formatINR(i.total_paise)}</span>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+    </main>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="card" style={{ margin: "12px 0 0", textAlign: "center", padding: "12px 8px" }}>
+      <div style={{ fontWeight: 800, fontSize: 18 }}>{value}</div>
+      <div className="muted" style={{ fontSize: 12 }}>{label}</div>
+    </div>
+  );
+}
