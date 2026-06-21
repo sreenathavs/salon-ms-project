@@ -9,6 +9,7 @@ import {
   toggleService,
   upsertProduct,
   toggleProduct,
+  setStylistCommission,
   inviteStaff,
   cancelInvite,
   removeStaff,
@@ -27,6 +28,16 @@ type BranchRow = {
   open_hour: number;
   close_hour: number;
   deposit_paise: number;
+  default_service_commission_pct: number;
+  default_product_commission_pct: number;
+};
+
+type StylistRow = {
+  id: string;
+  name: string;
+  title: string | null;
+  service_commission_pct: number | null;
+  product_commission_pct: number | null;
 };
 
 type ServiceRow = {
@@ -82,7 +93,7 @@ export default async function SettingsPage({
   const orgId = ctx.branches.find((b) => b.id === selectedId)!.organization_id;
 
   const supabase = createClient();
-  const [{ data: branch }, { data: services }, { data: products }, { data: memberships }, { data: invites }] =
+  const [{ data: branch }, { data: services }, { data: products }, { data: stylists }, { data: memberships }, { data: invites }] =
     await Promise.all([
       supabase.from("branches").select("*").eq("id", selectedId).single(),
       supabase
@@ -94,6 +105,12 @@ export default async function SettingsPage({
         .from("products")
         .select("id, name, sku, category, hsn_sac, price_paise, cost_paise, gst_rate, track_stock, stock_qty, low_stock_level, is_retail, is_active")
         .eq("branch_id", selectedId)
+        .order("name"),
+      supabase
+        .from("stylists")
+        .select("id, name, title, service_commission_pct, product_commission_pct")
+        .eq("branch_id", selectedId)
+        .eq("is_active", true)
         .order("name"),
       supabase
         .from("memberships")
@@ -109,6 +126,7 @@ export default async function SettingsPage({
   const b = branch as BranchRow | null;
   const svc = (services ?? []) as ServiceRow[];
   const prods = (products ?? []) as ProductRow[];
+  const team = (stylists ?? []) as StylistRow[];
 
   return (
     <main className="container">
@@ -172,6 +190,14 @@ export default async function SettingsPage({
           <Field label="No-show deposit (₹)" hint="0 = off. Collected at online booking, credited at checkout.">
             <input name="deposit" type="number" min={0} step="1" defaultValue={b.deposit_paise / 100} style={inputStyle} />
           </Field>
+          <div style={{ display: "flex", gap: 10 }}>
+            <Field label="Default service commission (%)" hint="Per-stylist overrides below" style={{ flex: 1 }}>
+              <input name="svcCommission" type="number" min={0} max={100} step="0.5" defaultValue={b.default_service_commission_pct} style={inputStyle} />
+            </Field>
+            <Field label="Default retail commission (%)" style={{ flex: 1 }}>
+              <input name="prodCommission" type="number" min={0} max={100} step="0.5" defaultValue={b.default_product_commission_pct} style={inputStyle} />
+            </Field>
+          </div>
           <div style={{ display: "flex", gap: 10 }}>
             <Field label="Opens (hour)" style={{ flex: 1 }}>
               <input name="openHour" type="number" min={0} max={23} defaultValue={b.open_hour} style={inputStyle} />
@@ -264,6 +290,59 @@ export default async function SettingsPage({
           <button className="btn" type="submit">Add product</button>
         </form>
       </details>
+
+      {/* ---------------- Commissions (per stylist) ---------------- */}
+      {team.length > 0 && (
+        <>
+          <h2 style={sectionStyle}>Stylist commission</h2>
+          <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
+            Override the branch default per stylist (blank = use default:{" "}
+            {b?.default_service_commission_pct ?? 0}% service / {b?.default_product_commission_pct ?? 0}% retail).
+            See earnings on the <Link href="/staff/payroll">Payroll</Link> page.
+          </p>
+          <div style={{ display: "grid", gap: 8 }}>
+            {team.map((st) => (
+              <form
+                key={st.id}
+                action={setStylistCommission}
+                className="card"
+                style={{ margin: 0, display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}
+              >
+                <input type="hidden" name="stylistId" value={st.id} />
+                <div style={{ flex: "1 1 140px", minWidth: 120 }}>
+                  <div style={{ fontWeight: 600 }}>{st.name}</div>
+                  {st.title && <div className="muted" style={{ fontSize: 12 }}>{st.title}</div>}
+                </div>
+                <Field label="Service %" style={{ width: 90 }}>
+                  <input
+                    name="svcPct"
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.5"
+                    defaultValue={st.service_commission_pct ?? ""}
+                    placeholder={String(b?.default_service_commission_pct ?? 0)}
+                    style={inputStyle}
+                  />
+                </Field>
+                <Field label="Retail %" style={{ width: 90 }}>
+                  <input
+                    name="prodPct"
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.5"
+                    defaultValue={st.product_commission_pct ?? ""}
+                    placeholder={String(b?.default_product_commission_pct ?? 0)}
+                    style={inputStyle}
+                  />
+                </Field>
+                <button className="btn" type="submit" style={{ width: "auto", padding: "10px 16px", minHeight: 0 }}>Save</button>
+              </form>
+            ))}
+          </div>
+        </>
+      )}
 
       {/* ---------------- Staff ---------------- */}
       <h2 style={sectionStyle}>Team</h2>

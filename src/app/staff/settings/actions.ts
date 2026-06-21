@@ -11,6 +11,17 @@ function clampHour(raw: unknown, fallback: number): number {
   const n = parseInt(String(raw ?? ""), 10);
   return Number.isFinite(n) && n >= 0 && n <= 23 ? n : fallback;
 }
+function toPct(raw: unknown): number {
+  const n = parseFloat(String(raw ?? ""));
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : 0;
+}
+/** A commission rate input: blank -> null (use branch default); else clamp 0–100. */
+function toPctOrNull(raw: unknown): number | null {
+  const s = String(raw ?? "").trim();
+  if (s === "") return null;
+  const n = parseFloat(s);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
+}
 function toE164(raw: string): string | null {
   const last10 = raw.replace(/\D/g, "").slice(-10);
   return last10.length === 10 ? `+91${last10}` : null;
@@ -34,6 +45,23 @@ export async function updateBranch(formData: FormData): Promise<void> {
       open_hour: clampHour(formData.get("openHour"), 10),
       close_hour: clampHour(formData.get("closeHour"), 20),
       deposit_paise: toPaise(formData.get("deposit")),
+      default_service_commission_pct: toPct(formData.get("svcCommission")),
+      default_product_commission_pct: toPct(formData.get("prodCommission")),
+    })
+    .eq("id", id);
+  revalidatePath("/staff/settings");
+}
+
+/** Set a stylist's commission overrides (blank = inherit the branch default). */
+export async function setStylistCommission(formData: FormData): Promise<void> {
+  const id = String(formData.get("stylistId") ?? "");
+  if (!id) return;
+  const supabase = createClient();
+  await supabase
+    .from("stylists")
+    .update({
+      service_commission_pct: toPctOrNull(formData.get("svcPct")),
+      product_commission_pct: toPctOrNull(formData.get("prodPct")),
     })
     .eq("id", id);
   revalidatePath("/staff/settings");

@@ -13,11 +13,13 @@ with org as (
 branch as (
   insert into branches (
     organization_id, name, city, gstin, timezone,
-    address, phone, upi_vpa, open_hour, close_hour, invoice_prefix
+    address, phone, upi_vpa, open_hour, close_hour, invoice_prefix,
+    default_service_commission_pct, default_product_commission_pct
   )
   select
     id, 'Glow & Co. — Banjara Hills', 'Hyderabad', '36ABCDE1234F1Z5', 'Asia/Kolkata',
-    'Road No. 12, Banjara Hills', '+919876543210', 'glowandco@upi', 10, 20, 'GLO'
+    'Road No. 12, Banjara Hills', '+919876543210', 'glowandco@upi', 10, 20, 'GLO',
+    30, 10
   from org
   returning id, organization_id
 )
@@ -162,3 +164,25 @@ cross join (values
 ) as p(name, sku, category, price_paise, cost_paise, stock_qty, low_stock_level)
 where b.name = 'Glow & Co. — Banjara Hills'
 on conflict (branch_id, sku) where sku is not null do nothing;
+
+-- -----------------------------------------------------------------------------
+-- Phase 3: a few earnings entries (this month) so the Payroll report has data
+-- without needing to ring up live sales. amount = base × rate (tips pass through).
+-- -----------------------------------------------------------------------------
+insert into commission_entries (
+  organization_id, branch_id, stylist_id, kind, base_paise, rate_pct, amount_paise, note, created_at
+)
+select
+  st.organization_id, st.branch_id, st.id, e.kind::earning_kind,
+  e.base_paise, e.rate_pct, e.amount_paise, e.note,
+  now() - (e.days_ago || ' days')::interval
+from stylists st
+join branches b on b.id = st.branch_id and b.name = 'Glow & Co. — Banjara Hills'
+join (values
+  ('Aanya Kapoor', 'service_commission', 67797,  35.00, 23729, 'Signature cut & colour', 3),
+  ('Aanya Kapoor', 'tip',                10000,  0.00,  10000, 'Tip',                    3),
+  ('Rohan Mehta',  'service_commission', 33898,  30.00, 10169, 'Beard sculpt & trim',    2),
+  ('Meera Nair',   'service_commission', 127119, 28.00, 35593, 'Express glow facial',    1),
+  ('Meera Nair',   'product_commission', 72034,  10.00, 7203,  'Hydra glow serum',       1)
+) as e(stylist_name, kind, base_paise, rate_pct, amount_paise, note, days_ago)
+  on e.stylist_name = st.name;

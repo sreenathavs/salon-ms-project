@@ -8,8 +8,14 @@ import {
   formatInvoiceNumber,
   derivePrefix,
 } from "@/lib/billing/gst";
+import { recordEarnings } from "@/lib/commissions/record";
 
 const METHODS = ["upi", "cash", "card"];
+
+function toPaise(rupees: unknown): number {
+  const n = parseFloat(String(rupees ?? ""));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+}
 
 type ProductLite = {
   id: string;
@@ -40,6 +46,8 @@ export async function issueInvoice(formData: FormData): Promise<void> {
   const discountPaise = Number.isFinite(discountRupees) && discountRupees > 0
     ? Math.round(discountRupees * 100)
     : 0;
+  const tipPaise = toPaise(formData.get("tip"));
+  const formStylistId = String(formData.get("stylistId") ?? "").trim() || null;
   if (!appointmentId || !METHODS.includes(method)) {
     redirect(`/staff/checkout/${appointmentId}?error=` + encodeURIComponent("Pick a payment method."));
   }
@@ -60,7 +68,7 @@ export async function issueInvoice(formData: FormData): Promise<void> {
 
   const { data: appt } = await supabase
     .from("appointments")
-    .select("id, organization_id, branch_id, customer_id, service_id")
+    .select("id, organization_id, branch_id, customer_id, service_id, stylist_id")
     .eq("id", appointmentId)
     .single();
   if (!appt) redirect("/staff/calendar?error=" + encodeURIComponent("Appointment not found."));
@@ -148,6 +156,7 @@ export async function issueInvoice(formData: FormData): Promise<void> {
       igst_paise: totals.igstPaise,
       total_paise: totals.totalPaise,
       deposit_paise: depositPaise,
+      tip_paise: tipPaise,
       status: "paid",
       payment_method: method,
       paid_at: new Date().toISOString(),
@@ -185,6 +194,21 @@ export async function issueInvoice(formData: FormData): Promise<void> {
       });
     }
   }
+
+  // Attribute commission + tip to the serving stylist (form override, else the
+  // booked stylist). Service line is index 0; the rest are retail products.
+  const stylistId = formStylistId ?? appt!.stylist_id ?? null;
+  const serviceTaxablePaise = lines[0]?.taxablePaise ?? 0;
+  const productTaxablePaise = lines.slice(1).reduce((sum, l) => sum + l.taxablePaise, 0);
+  await recordEarnings(supabase, {
+    organizationId: appt!.organization_id,
+    branchId: appt!.branch_id,
+    stylistId,
+    invoiceId: invoice!.id,
+    serviceTaxablePaise,
+    productTaxablePaise,
+    tipPaise,
+  });
 
   await supabase.from("appointments").update({ status: "completed" }).eq("id", appt!.id);
 

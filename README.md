@@ -41,6 +41,7 @@ Copy-Item .env.example .env.local
 #       supabase/migrations/0008_payments_deposits.sql
 #       supabase/migrations/0009_messaging.sql
 #       supabase/migrations/0010_inventory_retail.sql
+#       supabase/migrations/0011_commissions_tips.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -219,6 +220,25 @@ flagged on the Inventory page and blocked from over-selling. Pure helpers
 (stock status, inventory value, margin) live in
 [src/lib/inventory/engine.ts](src/lib/inventory/engine.ts).
 
+### Phase 3 — Commission & tip tracking (payroll-ready)
+
+Stylists earn **commission** on what they sell and keep **tips**, all booked to an
+earnings ledger that a payroll report sums per person:
+
+```
+/staff/settings  → Stylist commission   branch default % + per-stylist override (service / retail)
+/staff/checkout/[id]                     attribute the serving stylist + add a tip
+/staff/sale                              optional "sold by" + tip on walk-in retail
+/staff/payroll                           per-stylist commission + tips for the month (admin)
+```
+
+Commission is computed on the **ex-GST, post-discount** value of each line
+([src/lib/commissions/engine.ts](src/lib/commissions/engine.ts)) at checkout and
+written to the `commission_entries` ledger (service / product commission + tip),
+so payroll is a simple date-windowed sum — no recomputation. Rates resolve
+per-stylist with a branch-default fallback. Tips sit **outside** the GST math
+(not a taxable supply): the invoice shows *Total → Tip → Amount paid*.
+
 ### Phase 1 (finished) — front desk: admin, calendar, POS & GST invoices
 
 The staff/owner side now exists end-to-end under `/staff` (all RLS-scoped — staff
@@ -274,7 +294,7 @@ src/
     stylists/         # Phase 2 stylist profiles + "book the look" + reviews
     review/           # Phase 2 customer review flow (rate a completed visit)
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice,
-                      #   waitlist, customers, reports, messages, inventory, sale
+                      #   waitlist, customers, reports, messages, inventory, sale, payroll
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -286,6 +306,9 @@ src/
     engine.ts         # pure rating aggregation: average, histogram, stars
   lib/inventory/
     engine.ts         # pure stock helpers: status, reorder, inventory value, margin
+  lib/commissions/
+    engine.ts         # pure commission/tip math: effective rate, amount, earnings summary
+    record.ts         # persist a bill's commission + tip to the earnings ledger
   lib/payments/
     provider.ts       # provider-agnostic PaymentProvider interface
     stub.ts           # sandbox adapter (settles inline, no real charge)
@@ -313,6 +336,7 @@ supabase/
     0008_payments_deposits.sql  # provider-agnostic payments + no-show deposits
     0009_messaging.sql          # outbound message outbox (WhatsApp/SMS)
     0010_inventory_retail.sql   # retail products, stock ledger, combined POS
+    0011_commissions_tips.sql   # stylist commission rates, tips, earnings ledger
 ```
 
 ## Multi-tenancy model

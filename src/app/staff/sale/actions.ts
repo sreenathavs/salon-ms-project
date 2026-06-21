@@ -9,6 +9,7 @@ import {
   formatInvoiceNumber,
   derivePrefix,
 } from "@/lib/billing/gst";
+import { recordEarnings } from "@/lib/commissions/record";
 
 const METHODS = ["upi", "cash", "card"];
 
@@ -87,6 +88,9 @@ export async function recordSale(formData: FormData): Promise<void> {
 
   const discountRupees = parseFloat(String(formData.get("discount") ?? "0"));
   const discountPaise = Number.isFinite(discountRupees) && discountRupees > 0 ? Math.round(discountRupees * 100) : 0;
+  const tipRupees = parseFloat(String(formData.get("tip") ?? "0"));
+  const tipPaise = Number.isFinite(tipRupees) && tipRupees > 0 ? Math.round(tipRupees * 100) : 0;
+  const stylistId = String(formData.get("stylistId") ?? "").trim() || null;
 
   const { lines, totals } = computeInvoice(
     sold.map(({ p, qty }) => ({
@@ -124,6 +128,7 @@ export async function recordSale(formData: FormData): Promise<void> {
       igst_paise: totals.igstPaise,
       total_paise: totals.totalPaise,
       deposit_paise: 0,
+      tip_paise: tipPaise,
       status: "paid",
       payment_method: method,
       paid_at: new Date().toISOString(),
@@ -159,6 +164,17 @@ export async function recordSale(formData: FormData): Promise<void> {
       });
     }
   }
+
+  // Retail commission + tip for the staff member who made the sale (if chosen).
+  await recordEarnings(supabase, {
+    organizationId: branch!.organization_id,
+    branchId,
+    stylistId,
+    invoiceId: invoice!.id,
+    serviceTaxablePaise: 0,
+    productTaxablePaise: totals.subtotalPaise,
+    tipPaise,
+  });
 
   redirect(`/staff/invoice/${invoice!.id}`);
 }

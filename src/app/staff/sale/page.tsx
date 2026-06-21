@@ -37,14 +37,23 @@ export default async function SalePage({
       : ctx.branches[0].id;
 
   const supabase = createClient();
-  const { data } = await supabase
-    .from("products")
-    .select("id, name, price_paise, track_stock, stock_qty")
-    .eq("branch_id", selectedId)
-    .eq("is_active", true)
-    .eq("is_retail", true)
-    .order("name");
+  const [{ data }, { data: stylistRows }] = await Promise.all([
+    supabase
+      .from("products")
+      .select("id, name, price_paise, track_stock, stock_qty")
+      .eq("branch_id", selectedId)
+      .eq("is_active", true)
+      .eq("is_retail", true)
+      .order("name"),
+    supabase
+      .from("stylists")
+      .select("id, name")
+      .eq("branch_id", selectedId)
+      .eq("is_active", true)
+      .order("name"),
+  ]);
   const products = (data ?? []) as ProductRow[];
+  const stylists = (stylistRows ?? []) as { id: string; name: string }[];
 
   return (
     <main className="container">
@@ -116,10 +125,28 @@ export default async function SalePage({
             <input name="phone" inputMode="numeric" placeholder="98765 43210" style={inputStyle} />
           </label>
 
-          <label style={{ display: "grid", gap: 4 }}>
-            <span style={{ fontWeight: 600, fontSize: 14 }}>Discount (₹)</span>
-            <input name="discount" type="number" min={0} step="1" defaultValue={0} style={inputStyle} />
-          </label>
+          {stylists.length > 0 && (
+            <label style={{ display: "grid", gap: 4 }}>
+              <span style={{ fontWeight: 600, fontSize: 14 }}>Sold by (commission, optional)</span>
+              <select name="stylistId" defaultValue="" style={inputStyle}>
+                <option value="">— none —</option>
+                {stylists.map((st) => (
+                  <option key={st.id} value={st.id}>{st.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <div style={{ display: "flex", gap: 10 }}>
+            <label style={{ display: "grid", gap: 4, flex: 1 }}>
+              <span style={{ fontWeight: 600, fontSize: 14 }}>Discount (₹)</span>
+              <input name="discount" type="number" min={0} step="1" defaultValue={0} style={inputStyle} />
+            </label>
+            <label style={{ display: "grid", gap: 4, flex: 1 }}>
+              <span style={{ fontWeight: 600, fontSize: 14 }}>Tip (₹)</span>
+              <input name="tip" type="number" min={0} step="1" defaultValue={0} style={inputStyle} />
+            </label>
+          </div>
 
           <fieldset style={{ border: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
             <legend style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>Payment method</legend>

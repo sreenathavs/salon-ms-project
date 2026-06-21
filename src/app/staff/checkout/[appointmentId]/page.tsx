@@ -28,13 +28,14 @@ export default async function CheckoutPage({
 
   const { data: apptRaw } = await supabase
     .from("appointments")
-    .select("id, branch_id, service_id, status, customers(name, phone)")
+    .select("id, branch_id, service_id, status, stylist_id, customers(name, phone)")
     .eq("id", params.appointmentId)
     .maybeSingle();
   if (!apptRaw) notFound();
   const appt = apptRaw as unknown as {
     branch_id: string;
     service_id: string;
+    stylist_id: string | null;
     customers: { name: string | null; phone: string } | null;
   };
 
@@ -66,6 +67,15 @@ export default async function CheckoutPage({
     track_stock: boolean;
     stock_qty: number;
   }[];
+
+  // Active stylists, so the front desk can attribute commission + tip.
+  const { data: stylistRows } = await supabase
+    .from("stylists")
+    .select("id, name")
+    .eq("branch_id", appt.branch_id)
+    .eq("is_active", true)
+    .order("name");
+  const stylists = (stylistRows ?? []) as { id: string; name: string }[];
 
   // Deposit already collected for this booking (credited against the bill).
   const { data: deposit } = await supabase
@@ -177,10 +187,28 @@ export default async function CheckoutPage({
           </fieldset>
         )}
 
-        <label style={{ display: "grid", gap: 4 }}>
-          <span style={{ fontWeight: 600, fontSize: 14 }}>Discount (₹)</span>
-          <input name="discount" type="number" min={0} step="1" defaultValue={0} style={inputStyle} />
-        </label>
+        <div style={{ display: "flex", gap: 10 }}>
+          <label style={{ display: "grid", gap: 4, flex: 1 }}>
+            <span style={{ fontWeight: 600, fontSize: 14 }}>Discount (₹)</span>
+            <input name="discount" type="number" min={0} step="1" defaultValue={0} style={inputStyle} />
+          </label>
+          <label style={{ display: "grid", gap: 4, flex: 1 }}>
+            <span style={{ fontWeight: 600, fontSize: 14 }}>Tip (₹)</span>
+            <input name="tip" type="number" min={0} step="1" defaultValue={0} style={inputStyle} />
+          </label>
+        </div>
+
+        {stylists.length > 0 && (
+          <label style={{ display: "grid", gap: 4 }}>
+            <span style={{ fontWeight: 600, fontSize: 14 }}>Stylist (commission &amp; tip)</span>
+            <select name="stylistId" defaultValue={appt.stylist_id ?? ""} style={inputStyle}>
+              <option value="">— none —</option>
+              {stylists.map((st) => (
+                <option key={st.id} value={st.id}>{st.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <fieldset style={{ border: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
           <legend style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>Payment method</legend>
