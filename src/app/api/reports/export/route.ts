@@ -1,0 +1,99 @@
+import { NextRequest } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { getStaffContext } from "@/lib/staff/context";
+import { financialYear } from "@/lib/billing/gst";
+import {
+  type ItemRow,
+  type InvoiceRow,
+  salesRegisterCsv,
+  gstr1Csv,
+  hsnCsv,
+} from "@/lib/reports/gst";
+
+export const dynamic = "force-dynamic";
+
+function istYmd(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Kolkata",
+  }).format(d);
+}
+
+/** Start of the reporting window (IST) for 'month' (default) or 'fy'. */
+function windowStart(period: string, now: Date): string {
+  const ymd = istYmd(now);
+  if (period === "fy") {
+    const [y, m] = ymd.split("-").map(Number);
+    const fyStartYear = m >= 4 ? y : y - 1; // FY begins 1 April
+    return `${fyStartYear}-04-01T00:00:00+05:30`;
+  }
+  return `${ymd.slice(0, 7)}-01T00:00:00+05:30`;
+}
+
+export async function GET(req: NextRequest) {
+  const ctx = await getStaffContext();
+  if (!ctx) return new Response("Unauthorized", { status: 401 });
+  if (!ctx.isAdmin) return new Response("Forbidden", { status: 403 });
+
+  const sp = req.nextUrl.searchParams;
+  const branchId = sp.get("branch") ?? ctx.branches[0]?.id ?? "";
+  if (!ctx.branches.some((b) => b.id === branchId)) {
+    return new Response("Unknown branch", { status: 400 });
+  }
+  const period = sp.get("period") === "fy" ? "fy" : "month";
+  const type = sp.get("type") ?? "register";
+  const start = windowStart(period, new Date());
+
+  const supabase = createClient();
+
+  let csv = "";
+  if (type === "register") {
+    const { data } = await supabase
+      .from("invoices")
+      .select("number, created_at, gstin, subtotal_paise, discount_paise, cgst_paise, sgst_paise, igst_paise, total_paise, payment_method, status, customers(name, phone)")
+      .eq("branch_id", branchId)
+      .eq("status", "paid")
+      .gte("created_at", start)
+      .order("created_at");
+    const invoices = ((data ?? []) as unknown as (InvoiceRow & {
+      status: string;
+      customers: { name: string | null; phone: string } | null;
+    })[]).map((i) => ({
+      ...i,
+      customerName: i.customers?.name ?? i.customers?.phone ?? "Walk-in",
+    }));
+    csv = salesRegisterCsv(invoices);
+  } else {
+    // gstr1 / hsn both work off line items + the parent invoice's supply type.
+    const { data } = await supabase
+      .from("invoice_items")
+      .select("hsn_sac, gst_rate, qty, taxable_paise, tax_paise, invoices!inner(branch_id, status, created_at, igst_paise)")
+      .eq("invoices.branch_id", branchId)
+      .eq("invoices.status", "paid")
+      .gte("invoices.created_at", start);
+    const items: ItemRow[] = ((data ?? []) as unknown as {
+      hsn_sac: string | null; gst_rate: number; qty: number; taxable_paise: number; tax_paise: number;
+      invoices: { igst_paise: number } | null;
+    }[]).map((it) => ({
+      hsn_sac: it.hsn_sac,
+      gst_rate: Number(it.gst_rate),
+      qty: it.qty,
+      taxable_paise: it.taxable_paise,
+      tax_paise: it.tax_paise,
+      inter: (it.invoices?.igst_paise ?? 0) > 0,
+    }));
+    csv = type === "hsn" ? hsnCsv(items) : gstr1Csv(items);
+  }
+
+  const label = period === "fy" ? `FY${financialYear()}` : istYmd(new Date()).slice(0, 7);
+  const filename = `salonms-${type}-${label}.csv`;
+
+  // Prepend a UTF-8 BOM so Excel opens Unicode correctly.
+  return new Response("﻿" + csv, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Cache-Control": "no-store",
+    },
+  });
+}

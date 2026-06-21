@@ -281,6 +281,29 @@ or expired code **stops checkout with a clear message** rather than silently
 failing. Every use is logged in `coupon_redemptions` (which drives the limits) and
 stamped on the invoice. Codes are org-scoped (valid across the brand).
 
+### Phase 3 — Advanced reporting + GST/Tally-ready export
+
+The owner report (`/staff/reports`, admin) now switches between **this month** and
+**this financial year** and breaks the money down: service vs **retail** revenue,
+discounts given, tips, gift cards (sold / redeemed / outstanding liability), and
+coupon usage — alongside the existing revenue, GST, top services, outcomes and
+rating.
+
+It also produces **downloadable CSVs** (UTF-8 with BOM, so Excel opens them clean;
+import-friendly for **Tally / Zoho Books**) via an admin-gated route handler
+[/api/reports/export](src/app/api/reports/export/route.ts):
+
+```
+?type=register   sales / invoice register — one row per bill (taxable, CGST/SGST/IGST, total, payment)
+?type=gstr1      GSTR-1 B2C(S) summary — taxable + tax grouped by GST rate
+?type=hsn        HSN/SAC summary — GSTR-1 table 12 (qty, taxable, tax by HSN × rate)
+```
+
+The aggregations (rate/HSN summaries, register, CSV quoting) are pure and testable
+in [src/lib/reports/gst.ts](src/lib/reports/gst.ts); intra-state tax splits into
+CGST+SGST, inter-state into IGST. These are a **working summary to file from**, not
+an automated filing.
+
 ### Phase 1 (finished) — front desk: admin, calendar, POS & GST invoices
 
 The staff/owner side now exists end-to-end under `/staff` (all RLS-scoped — staff
@@ -357,6 +380,8 @@ src/
   lib/coupons/
     engine.ts         # pure coupon eligibility + discount math
     apply.ts          # resolve a code (lookup + usage limits) and record a redemption
+  lib/reports/
+    gst.ts            # pure GST aggregations (rate/HSN summary, register) + CSV builder
   lib/payments/
     provider.ts       # provider-agnostic PaymentProvider interface
     stub.ts           # sandbox adapter (settles inline, no real charge)
@@ -372,6 +397,7 @@ src/
     context.ts        # staff membership + accessible branches
     invites.ts        # claim staff invites -> memberships (service-role)
   app/api/notify/dispatch/route.ts   # cron: reminders + outbox drain (CRON_SECRET)
+  app/api/reports/export/route.ts    # admin CSV export: sales register / GSTR-1 / HSN
 supabase/
   migrations/
     0001_init_multitenant.sql   # schema + RLS (HQ → franchisee → branch)
