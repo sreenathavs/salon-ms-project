@@ -9,6 +9,7 @@ import {
   derivePrefix,
 } from "@/lib/billing/gst";
 import { recordEarnings } from "@/lib/commissions/record";
+import { redeemGiftCard } from "@/lib/giftcards/redeem";
 
 const METHODS = ["upi", "cash", "card"];
 
@@ -48,6 +49,7 @@ export async function issueInvoice(formData: FormData): Promise<void> {
     : 0;
   const tipPaise = toPaise(formData.get("tip"));
   const formStylistId = String(formData.get("stylistId") ?? "").trim() || null;
+  const giftCode = String(formData.get("giftCode") ?? "").trim();
   if (!appointmentId || !METHODS.includes(method)) {
     redirect(`/staff/checkout/${appointmentId}?error=` + encodeURIComponent("Pick a payment method."));
   }
@@ -192,6 +194,24 @@ export async function issueInvoice(formData: FormData): Promise<void> {
         p_reason: "sale",
         p_invoice_id: invoice!.id,
       });
+    }
+  }
+
+  // Redeem a gift card as a tender against the balance after any deposit (gift
+  // cards don't pay tips). Stamps the invoice with the amount applied.
+  if (giftCode) {
+    const duePaise = Math.max(0, totals.totalPaise - depositPaise);
+    const applied = await redeemGiftCard(supabase, {
+      organizationId: appt!.organization_id,
+      code: giftCode,
+      duePaise,
+      invoiceId: invoice!.id,
+    });
+    if (applied) {
+      await supabase
+        .from("invoices")
+        .update({ gift_card_id: applied.giftCardId, gift_card_paise: applied.appliedPaise })
+        .eq("id", invoice!.id);
     }
   }
 

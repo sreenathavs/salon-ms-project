@@ -3,6 +3,7 @@ import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getStaffContext } from "@/lib/staff/context";
 import { formatINR } from "@/lib/billing/gst";
+import { effectiveStatus, type GiftCardState } from "@/lib/giftcards/engine";
 
 const STATUS_LABEL: Record<string, string> = {
   booked: "Booked", confirmed: "Confirmed", completed: "Completed",
@@ -29,7 +30,7 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
     .maybeSingle();
   if (!customer) notFound();
 
-  const [{ data: acct }, { data: apptRaw }, { data: invData }] = await Promise.all([
+  const [{ data: acct }, { data: apptRaw }, { data: invData }, { data: cardData }] = await Promise.all([
     supabase
       .from("loyalty_accounts")
       .select("points_balance, lifetime_points, tier, current_streak")
@@ -47,6 +48,11 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
       .eq("customer_id", customer.id)
       .order("created_at", { ascending: false })
       .limit(50),
+    supabase
+      .from("gift_cards")
+      .select("code, balance_paise, status, expires_at")
+      .eq("customer_id", customer.id)
+      .order("created_at", { ascending: false }),
   ]);
 
   const appts = (apptRaw ?? []) as unknown as {
@@ -54,6 +60,7 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
     services: { name: string } | null; stylists: { name: string } | null;
   }[];
   const invoices = (invData ?? []) as { id: string; number: string; total_paise: number; status: string; created_at: string }[];
+  const giftCards = (cardData ?? []) as (GiftCardState & { code: string })[];
 
   const completed = appts.filter((a) => a.status === "completed").length;
   const spend = invoices.filter((i) => i.status === "paid").reduce((s, i) => s + i.total_paise, 0);
@@ -79,6 +86,24 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
             {acct.lifetime_points} lifetime pts{acct.current_streak > 0 ? ` · 🔥 ${acct.current_streak}-visit streak` : ""}
           </span>
         </div>
+      )}
+
+      {/* Gift cards */}
+      {giftCards.length > 0 && (
+        <>
+          <h2 style={{ fontSize: 16, marginTop: 22, marginBottom: 8 }}>Gift cards</h2>
+          <div style={{ display: "grid", gap: 8 }}>
+            {giftCards.map((c) => (
+              <div key={c.code} className="card" style={{ margin: 0, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontFamily: "monospace", fontWeight: 700, letterSpacing: 0.5 }}>{c.code}</span>
+                <span>
+                  <strong>{formatINR(c.balance_paise)}</strong>
+                  <span className="muted" style={{ fontSize: 12, textTransform: "capitalize" }}> · {effectiveStatus(c)}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
       )}
 
       {/* Visit history */}

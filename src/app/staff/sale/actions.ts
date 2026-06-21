@@ -10,6 +10,7 @@ import {
   derivePrefix,
 } from "@/lib/billing/gst";
 import { recordEarnings } from "@/lib/commissions/record";
+import { redeemGiftCard } from "@/lib/giftcards/redeem";
 
 const METHODS = ["upi", "cash", "card"];
 
@@ -91,6 +92,7 @@ export async function recordSale(formData: FormData): Promise<void> {
   const tipRupees = parseFloat(String(formData.get("tip") ?? "0"));
   const tipPaise = Number.isFinite(tipRupees) && tipRupees > 0 ? Math.round(tipRupees * 100) : 0;
   const stylistId = String(formData.get("stylistId") ?? "").trim() || null;
+  const giftCode = String(formData.get("giftCode") ?? "").trim();
 
   const { lines, totals } = computeInvoice(
     sold.map(({ p, qty }) => ({
@@ -162,6 +164,22 @@ export async function recordSale(formData: FormData): Promise<void> {
         p_reason: "sale",
         p_invoice_id: invoice!.id,
       });
+    }
+  }
+
+  // Redeem a gift card as a tender (gift cards don't pay tips).
+  if (giftCode) {
+    const applied = await redeemGiftCard(supabase, {
+      organizationId: branch!.organization_id,
+      code: giftCode,
+      duePaise: totals.totalPaise,
+      invoiceId: invoice!.id,
+    });
+    if (applied) {
+      await supabase
+        .from("invoices")
+        .update({ gift_card_id: applied.giftCardId, gift_card_paise: applied.appliedPaise })
+        .eq("id", invoice!.id);
     }
   }
 

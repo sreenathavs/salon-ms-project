@@ -148,6 +148,11 @@ export default async function SalePage({
             </label>
           </div>
 
+          <label style={{ display: "grid", gap: 4 }}>
+            <span style={{ fontWeight: 600, fontSize: 14 }}>Gift card code (optional)</span>
+            <input name="giftCode" placeholder="GC-XXXX-XXXX" autoCapitalize="characters" style={{ ...inputStyle, fontFamily: "monospace", letterSpacing: 0.5 }} />
+          </label>
+
           <fieldset style={{ border: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
             <legend style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>Payment method</legend>
             <Method value="upi" label="UPI" defaultChecked />

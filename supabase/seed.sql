@@ -186,3 +186,25 @@ join (values
   ('Meera Nair',   'product_commission', 72034,  10.00, 7203,  'Hydra glow serum',       1)
 ) as e(stylist_name, kind, base_paise, rate_pct, amount_paise, note, days_ago)
   on e.stylist_name = st.name;
+
+-- -----------------------------------------------------------------------------
+-- Phase 3: a demo gift card (linked to a seeded customer) so the gift-cards view
+-- and checkout redemption have something to work with. ₹2,000, valid 12 months.
+-- -----------------------------------------------------------------------------
+with gc as (
+  insert into gift_cards (
+    organization_id, branch_id, code, initial_paise, balance_paise,
+    customer_id, recipient_name, recipient_phone, expires_at, note
+  )
+  select
+    o.id, b.id, 'GC-GIFT-2026', 200000, 200000,
+    cu.id, cu.name, cu.phone, now() + interval '12 months', 'Seed demo card'
+  from organizations o
+  join branches b on b.organization_id = o.id and b.name = 'Glow & Co. — Banjara Hills'
+  join customers cu on cu.organization_id = o.id and cu.phone = '+919800000001'
+  where o.name = 'Glow & Co.'
+  on conflict (organization_id, code) do nothing
+  returning id, organization_id, balance_paise
+)
+insert into gift_card_txns (gift_card_id, organization_id, delta_paise, balance_after, note)
+select id, organization_id, balance_paise, balance_paise, 'Issued' from gc;

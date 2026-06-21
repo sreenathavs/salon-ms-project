@@ -42,6 +42,7 @@ Copy-Item .env.example .env.local
 #       supabase/migrations/0009_messaging.sql
 #       supabase/migrations/0010_inventory_retail.sql
 #       supabase/migrations/0011_commissions_tips.sql
+#       supabase/migrations/0012_gift_cards.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -239,6 +240,27 @@ so payroll is a simple date-windowed sum — no recomputation. Rates resolve
 per-stylist with a branch-default fallback. Tips sit **outside** the GST math
 (not a taxable supply): the invoice shows *Total → Tip → Amount paid*.
 
+### Phase 3 — Gift cards (stored-value, prepaid)
+
+Sell stored-value cards and redeem them as a tender at checkout:
+
+```
+/staff/gift-cards            sell a card (auto code, optional recipient + expiry), list & void
+/staff/checkout/[id]         redeem a card by code against the balance (after any deposit)
+/staff/sale                  redeem a card on walk-in retail too
+/staff/customers/[id]        a customer's cards & balances
+```
+
+**GST treatment matters here.** A gift card is a multi-purpose voucher: money in
+at issue is a **liability, not revenue**, so selling one is not a tax invoice. GST
+is accounted on the underlying supply when the card is **redeemed**, so at
+checkout the card acts purely as a **tender** — it lowers the cash collected
+without changing the invoice's taxable value or GST. The invoice shows
+*Total → Tip → Deposit → Gift card → Amount paid*. Every issue/redeem is a row in
+`gift_card_txns`; cards are **org-scoped** (redeemable at any branch of the brand).
+Pure helpers (redeemable, applicable amount, effective status) live in
+[src/lib/giftcards/engine.ts](src/lib/giftcards/engine.ts).
+
 ### Phase 1 (finished) — front desk: admin, calendar, POS & GST invoices
 
 The staff/owner side now exists end-to-end under `/staff` (all RLS-scoped — staff
@@ -293,8 +315,8 @@ src/
     rewards/          # Phase 2 loyalty: balance/tier/streak + redeem + invite
     stylists/         # Phase 2 stylist profiles + "book the look" + reviews
     review/           # Phase 2 customer review flow (rate a completed visit)
-    staff/            # front desk: home, setup, settings, calendar, checkout, invoice,
-                      #   waitlist, customers, reports, messages, inventory, sale, payroll
+    staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist,
+                      #   customers, reports, messages, inventory, sale, payroll, gift-cards
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -309,6 +331,9 @@ src/
   lib/commissions/
     engine.ts         # pure commission/tip math: effective rate, amount, earnings summary
     record.ts         # persist a bill's commission + tip to the earnings ledger
+  lib/giftcards/
+    engine.ts         # pure gift card helpers: redeemable, applicable amount, status
+    redeem.ts         # apply a card to a bill as a tender + write its ledger row
   lib/payments/
     provider.ts       # provider-agnostic PaymentProvider interface
     stub.ts           # sandbox adapter (settles inline, no real charge)
@@ -337,6 +362,7 @@ supabase/
     0009_messaging.sql          # outbound message outbox (WhatsApp/SMS)
     0010_inventory_retail.sql   # retail products, stock ledger, combined POS
     0011_commissions_tips.sql   # stylist commission rates, tips, earnings ledger
+    0012_gift_cards.sql         # stored-value gift cards + redemption ledger
 ```
 
 ## Multi-tenancy model
