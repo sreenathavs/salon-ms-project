@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { awardBookingPoints } from "@/lib/loyalty/award";
 import { rewardReferralIfEligible } from "@/lib/loyalty/referral";
+import { enqueueMessage } from "@/lib/notify/outbox";
+import { bookingConfirmationText } from "@/lib/notify/whatsapp";
 
 /** Bounce back to the slot picker with a user-facing error message. */
 function failBooking(serviceId: string, message: string): never {
@@ -43,7 +45,7 @@ export async function createBooking(formData: FormData): Promise<void> {
   // 2. Load the service to get org/branch/duration.
   const { data: service } = await admin
     .from("services")
-    .select("id, organization_id, branch_id, duration_min, price_paise")
+    .select("id, name, organization_id, branch_id, duration_min, price_paise")
     .eq("id", serviceId)
     .eq("is_active", true)
     .single();
@@ -131,6 +133,37 @@ export async function createBooking(formData: FormData): Promise<void> {
     } catch {
       // swallow — referral can be reconciled later.
     }
+  }
+
+  // 8. No-show deposit gate. If the branch requires a deposit, route the client
+  //    to pay it before the booking is treated as confirmed (it stays 'booked'
+  //    until then). Otherwise, queue the WhatsApp confirmation and finish.
+  const { data: branch } = await admin
+    .from("branches")
+    .select("name, deposit_paise")
+    .eq("id", service.branch_id)
+    .single();
+
+  if (branch && branch.deposit_paise > 0) {
+    redirect(`/book/deposit/${appt.id}`);
+  }
+
+  try {
+    await enqueueMessage(admin, {
+      organizationId: service.organization_id,
+      branchId: service.branch_id,
+      appointmentId: appt.id,
+      toPhone: phone,
+      template: "booking_confirmation",
+      body: bookingConfirmationText({
+        salonName: branch?.name ?? "the salon",
+        serviceName: service.name,
+        start,
+      }),
+      payload: { appointmentId: appt.id },
+    });
+  } catch {
+    // swallow — booking is committed; messaging is best-effort.
   }
 
   redirect(`/book/confirmed?id=${appt.id}`);

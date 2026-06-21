@@ -41,6 +41,21 @@ export function bookingConfirmationText(opts: {
   );
 }
 
+/** Appointment reminder (e.g. ~24h before). */
+export function bookingReminderText(opts: {
+  salonName: string;
+  serviceName: string;
+  start: Date;
+  customerName?: string | null;
+}): string {
+  const hi = opts.customerName ? `Hi ${opts.customerName}, ` : "";
+  return (
+    `${hi}reminder: your ${opts.serviceName} at ${opts.salonName} is coming up ⏰\n` +
+    `${formatWhen(opts.start)} (IST)\n\n` +
+    `See you soon! Reply here to reschedule or cancel.`
+  );
+}
+
 /** Post-visit review request. `reviewUrl` is the absolute /review/<id> link. */
 export function reviewRequestText(opts: {
   salonName: string;

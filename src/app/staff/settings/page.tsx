@@ -24,6 +24,7 @@ type BranchRow = {
   invoice_prefix: string | null;
   open_hour: number;
   close_hour: number;
+  deposit_paise: number;
 };
 
 type ServiceRow = {
@@ -143,6 +144,9 @@ export default async function SettingsPage({
           </div>
           <Field label="UPI VPA" hint="Used for the UPI QR / pay link at checkout">
             <input name="upiVpa" defaultValue={b.upi_vpa ?? ""} placeholder="glowandco@upi" style={inputStyle} />
+          </Field>
+          <Field label="No-show deposit (₹)" hint="0 = off. Collected at online booking, credited at checkout.">
+            <input name="deposit" type="number" min={0} step="1" defaultValue={b.deposit_paise / 100} style={inputStyle} />
           </Field>
           <div style={{ display: "flex", gap: 10 }}>
             <Field label="Opens (hour)" style={{ flex: 1 }}>

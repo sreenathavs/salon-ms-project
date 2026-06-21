@@ -38,6 +38,8 @@ Copy-Item .env.example .env.local
 #       supabase/migrations/0005_waitlist.sql
 #       supabase/migrations/0006_admin_pos.sql
 #       supabase/migrations/0007_reviews.sql
+#       supabase/migrations/0008_payments_deposits.sql
+#       supabase/migrations/0009_messaging.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -157,6 +159,44 @@ in-app from appointments + invoices.
 Admin-gated, per-branch. A working summary built from paid invoices, line items,
 appointments and reviews (IST day/month windows) — not a GSTR filing.
 
+### Phase 2 — No-show deposits (provider-agnostic payments)
+
+Owners set a flat **deposit** per branch (`/staff/settings`, ₹; 0 = off). When
+set, online booking routes the client through a deposit step before the slot is
+confirmed:
+
+```
+/book/deposit/[appointmentId]   pay the deposit to confirm (credited at checkout)
+```
+
+Payments go through a **provider-agnostic seam**
+([src/lib/payments/](src/lib/payments/)): the active rail is chosen at runtime via
+`PAYMENT_PROVIDER`. A **`stub`** adapter settles inline for dev/sandbox (no real
+charge); Razorpay/Cashfree implement the same `PaymentProvider` interface and
+settle via webhook later — **no gateway is hard-coded**. Every attempt is a row
+in the `payments` ledger; a paid deposit is credited against the bill at checkout
+(the invoice shows deposit paid + balance).
+
+### Phase 2 — Automated WhatsApp (pluggable outbox)
+
+Customer messages are **queued** in a durable `message_outbox`, decoupled from
+delivery:
+
+```
+booking_confirmation   queued when a booking is confirmed
+booking_reminder       queued ~24h before the appointment
+/staff/messages        the message log (status, body, provider) + "Send queued now"
+/api/notify/dispatch    cron: enqueue due reminders + drain the outbox (CRON_SECRET)
+```
+
+A **pluggable BSP adapter** ([src/lib/notify/bsp.ts](src/lib/notify/bsp.ts))
+drains the queue, selected by `WHATSAPP_BSP`. Real WhatsApp Business delivery
+needs a **BSP** (Gupshup/Interakt/AiSensy) **+ DLT-registered templates** (TRAI)
+— until those credentials exist, the **`stub`** adapter simulates delivery so the
+pipeline runs end-to-end (rows show *Sent · stub*). Point any scheduler at
+`/api/notify/dispatch` (header `x-cron-secret` or `?key=`). The manual `wa.me`
+share links remain as the one-tap fallback.
+
 ### Phase 1 (finished) — front desk: admin, calendar, POS & GST invoices
 
 The staff/owner side now exists end-to-end under `/staff` (all RLS-scoped — staff
@@ -206,12 +246,13 @@ src/
   app/
     layout.tsx        # mobile-first root layout (viewport, theme color)
     page.tsx          # landing — "Book your look in < 60s"
-    book/page.tsx     # Phase 1 booking stub (service picker, reads Supabase)
+    book/             # booking flow (service → slot → confirm → deposit → confirmed)
     globals.css       # design tokens, dark mode, thumb-friendly components
     rewards/          # Phase 2 loyalty: balance/tier/streak + redeem + invite
     stylists/         # Phase 2 stylist profiles + "book the look" + reviews
     review/           # Phase 2 customer review flow (rate a completed visit)
-    staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers, reports
+    staff/            # front desk: home, setup, settings, calendar, checkout, invoice,
+                      #   waitlist, customers, reports, messages
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -221,14 +262,21 @@ src/
     referral.ts       # attribute + reward referrals on first booking
   lib/reviews/
     engine.ts         # pure rating aggregation: average, histogram, stars
+  lib/payments/
+    provider.ts       # provider-agnostic PaymentProvider interface
+    stub.ts           # sandbox adapter (settles inline, no real charge)
+    index.ts          # provider selector + createPayment (records to ledger)
+  lib/notify/
+    whatsapp.ts       # wa.me share-link + message builders (manual fallback)
+    bsp.ts            # pluggable WhatsApp/SMS sender (stub simulates delivery)
+    outbox.ts         # enqueue + drain message_outbox; due-reminder enqueue
   lib/billing/
     gst.ts            # pure GST-inclusive split, invoice numbering, ₹ formatting
     upi.ts            # gateway-free upi://pay intent builder
-  lib/notify/
-    whatsapp.ts       # wa.me share-link + message builders (manual fallback)
   lib/staff/
     context.ts        # staff membership + accessible branches
     invites.ts        # claim staff invites -> memberships (service-role)
+  app/api/notify/dispatch/route.ts   # cron: reminders + outbox drain (CRON_SECRET)
 supabase/
   migrations/
     0001_init_multitenant.sql   # schema + RLS (HQ → franchisee → branch)
@@ -238,6 +286,8 @@ supabase/
     0005_waitlist.sql           # walk-in & waitlist queue
     0006_admin_pos.sql          # branch settings, staff invites, POS invoices + GST
     0007_reviews.sql            # post-visit reviews & ratings
+    0008_payments_deposits.sql  # provider-agnostic payments + no-show deposits
+    0009_messaging.sql          # outbound message outbox (WhatsApp/SMS)
 ```
 
 ## Multi-tenancy model

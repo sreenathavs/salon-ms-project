@@ -33,6 +33,7 @@ export async function updateBranch(formData: FormData): Promise<void> {
       invoice_prefix: String(formData.get("invoicePrefix") ?? "").trim().toUpperCase() || null,
       open_hour: clampHour(formData.get("openHour"), 10),
       close_hour: clampHour(formData.get("closeHour"), 20),
+      deposit_paise: toPaise(formData.get("deposit")),
     })
     .eq("id", id);
   revalidatePath("/staff/settings");

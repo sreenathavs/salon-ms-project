@@ -19,6 +19,7 @@ type Invoice = {
   sgst_paise: number;
   igst_paise: number;
   total_paise: number;
+  deposit_paise: number;
   payment_method: string | null;
   status: string;
   created_at: string;
@@ -50,7 +51,7 @@ export default async function InvoicePage({ params }: { params: { id: string } }
   const { data: invRaw } = await supabase
     .from("invoices")
     .select(
-      "id, number, branch_id, appointment_id, gstin, subtotal_paise, discount_paise, cgst_paise, sgst_paise, igst_paise, total_paise, payment_method, status, created_at, customers(name, phone)",
+      "id, number, branch_id, appointment_id, gstin, subtotal_paise, discount_paise, cgst_paise, sgst_paise, igst_paise, total_paise, deposit_paise, payment_method, status, created_at, customers(name, phone)",
     )
     .eq("id", params.id)
     .maybeSingle();
@@ -190,8 +191,15 @@ export default async function InvoicePage({ params }: { params: { id: string } }
         )}
         <hr style={hr} />
         <Row label="Total" value={formatINR(inv.total_paise)} strong />
+        {inv.deposit_paise > 0 && (
+          <>
+            <Row label="Deposit paid" value={"− " + formatINR(inv.deposit_paise)} muted />
+            <Row label="Balance settled" value={formatINR(Math.max(0, inv.total_paise - inv.deposit_paise))} muted />
+          </>
+        )}
         <div className="muted" style={{ fontSize: 12, marginTop: 6, textTransform: "capitalize" }}>
           {inv.status} · paid by {inv.payment_method ?? "—"}
+          {inv.deposit_paise > 0 && <span> · incl. deposit</span>}
         </div>
       </div>
 

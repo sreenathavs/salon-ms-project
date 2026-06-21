@@ -63,6 +63,16 @@ export async function issueInvoice(formData: FormData): Promise<void> {
     .eq("id", appt!.branch_id)
     .single();
 
+  // Credit any deposit already collected for this booking against the bill.
+  const { data: deposit } = await supabase
+    .from("payments")
+    .select("amount_paise")
+    .eq("appointment_id", appointmentId)
+    .eq("purpose", "deposit")
+    .eq("state", "paid")
+    .maybeSingle();
+  const depositPaise = deposit?.amount_paise ?? 0;
+
   const { lines, totals } = computeInvoice(
     [
       {
@@ -103,6 +113,7 @@ export async function issueInvoice(formData: FormData): Promise<void> {
       sgst_paise: totals.sgstPaise,
       igst_paise: totals.igstPaise,
       total_paise: totals.totalPaise,
+      deposit_paise: depositPaise,
       status: "paid",
       payment_method: method,
       paid_at: new Date().toISOString(),

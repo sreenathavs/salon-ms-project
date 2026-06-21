@@ -51,6 +51,16 @@ export default async function CheckoutPage({
     .eq("id", appt.branch_id)
     .single();
 
+  // Deposit already collected for this booking (credited against the bill).
+  const { data: deposit } = await supabase
+    .from("payments")
+    .select("amount_paise")
+    .eq("appointment_id", params.appointmentId)
+    .eq("purpose", "deposit")
+    .eq("state", "paid")
+    .maybeSingle();
+  const depositPaise = deposit?.amount_paise ?? 0;
+
   const customer = appt.customers;
 
   const { lines, totals } = computeInvoice([
@@ -63,11 +73,13 @@ export default async function CheckoutPage({
     },
   ]);
 
+  const balancePaise = Math.max(0, totals.totalPaise - depositPaise);
+
   const upiUrl = branch?.upi_vpa
     ? upiIntentUrl({
         vpa: branch.upi_vpa,
         payeeName: branch.name,
-        amountPaise: totals.totalPaise,
+        amountPaise: balancePaise,
         note: "Salon bill",
       })
     : null;
@@ -99,12 +111,18 @@ export default async function CheckoutPage({
         )}
         <hr style={hr} />
         <Row label="Total payable" value={formatINR(totals.totalPaise)} strong />
+        {depositPaise > 0 && (
+          <>
+            <Row label="Deposit paid" value={"− " + formatINR(depositPaise)} muted />
+            <Row label="Balance due now" value={formatINR(balancePaise)} strong />
+          </>
+        )}
         <span className="muted" style={{ fontSize: 12 }}>GST-inclusive · apply a discount below if needed</span>
       </div>
 
       {upiUrl && (
         <a href={upiUrl} className="btn" style={{ marginTop: 12 }}>
-          Open UPI app · {formatINR(totals.totalPaise)}
+          Open UPI app · {formatINR(balancePaise)}
         </a>
       )}
 

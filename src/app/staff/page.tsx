@@ -56,6 +56,7 @@ export default async function StaffHome() {
         <Tile href="/staff/calendar" title="Today's calendar" desc="Appointments, walk-ins, check-out" />
         <Tile href="/staff/waitlist" title="Waitlist" desc="Live queue & walk-ins" />
         <Tile href="/staff/customers" title="Customers" desc="Visit history, spend & loyalty" />
+        <Tile href="/staff/messages" title="Messages" desc="WhatsApp confirmations & reminders" />
         {ctx.isAdmin && (
           <Tile href="/staff/reports" title="Reports" desc="Revenue, GST, top services & ratings" />
         )}
