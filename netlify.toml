@@ -1,0 +1,16 @@
+# Netlify config for SalonMS (Next.js).
+# The Netlify Next.js Runtime handles SSR/Edge automatically.
+#
+# NOTE (DPDP residency): Netlify Functions run in US regions by default and
+# region pinning is limited on lower tiers. Keep personal-data (PII) processing
+# in Supabase Edge Functions (Mumbai/ap-south-1), not Netlify functions.
+
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
