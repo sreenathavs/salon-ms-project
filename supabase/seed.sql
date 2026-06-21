@@ -208,3 +208,25 @@ with gc as (
 )
 insert into gift_card_txns (gift_card_id, organization_id, delta_paise, balance_after, note)
 select id, organization_id, balance_paise, balance_paise, 'Issued' from gc;
+
+-- -----------------------------------------------------------------------------
+-- Phase 3: a couple of demo coupons (a festival % offer + a flat first-visit
+-- discount) so the coupons admin + checkout redemption have something to try.
+-- -----------------------------------------------------------------------------
+insert into coupons (
+  organization_id, code, description, kind,
+  percent_off, amount_off_paise, max_discount_paise, min_subtotal_paise,
+  ends_at, usage_limit, per_customer_limit
+)
+select
+  o.id, c.code, c.description, c.kind::coupon_kind,
+  c.percent_off, c.amount_off_paise, c.max_discount_paise, c.min_subtotal_paise,
+  case when c.days_valid > 0 then now() + (c.days_valid || ' days')::interval else null end,
+  c.usage_limit, c.per_customer_limit
+from organizations o
+cross join (values
+  ('DIWALI20',  'Diwali festival — 20% off (max ₹500)', 'percent', 20.00, 0,     50000, 100000, 30, 0, 1),
+  ('FIRST100',  'First visit — ₹100 off',                'amount',  0.00,  10000, 0,     50000,  0, 0, 1)
+) as c(code, description, kind, percent_off, amount_off_paise, max_discount_paise, min_subtotal_paise, days_valid, usage_limit, per_customer_limit)
+where o.name = 'Glow & Co.'
+on conflict (organization_id, code) do nothing;

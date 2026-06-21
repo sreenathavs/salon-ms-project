@@ -211,6 +211,12 @@ export default async function CheckoutPage({
         )}
 
         <label style={{ display: "grid", gap: 4 }}>
+          <span style={{ fontWeight: 600, fontSize: 14 }}>Coupon code (optional)</span>
+          <input name="couponCode" placeholder="DIWALI20" autoCapitalize="characters" style={{ ...inputStyle, fontFamily: "monospace", letterSpacing: 0.5 }} />
+          <span className="muted" style={{ fontSize: 12 }}>Discount is applied to the bill before GST is split out.</span>
+        </label>
+
+        <label style={{ display: "grid", gap: 4 }}>
           <span style={{ fontWeight: 600, fontSize: 14 }}>Gift card code (optional)</span>
           <input name="giftCode" placeholder="GC-XXXX-XXXX" autoCapitalize="characters" style={{ ...inputStyle, fontFamily: "monospace", letterSpacing: 0.5 }} />
           <span className="muted" style={{ fontSize: 12 }}>Applied as a tender against the balance (after any deposit).</span>

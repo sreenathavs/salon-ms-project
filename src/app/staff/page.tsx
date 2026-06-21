@@ -61,6 +61,9 @@ export default async function StaffHome() {
         <Tile href="/staff/inventory" title="Inventory" desc="Stock levels & low-stock alerts" />
         <Tile href="/staff/messages" title="Messages" desc="WhatsApp confirmations & reminders" />
         {ctx.isAdmin && (
+          <Tile href="/staff/coupons" title="Coupons" desc="Discount codes & festival offers" />
+        )}
+        {ctx.isAdmin && (
           <Tile href="/staff/reports" title="Reports" desc="Revenue, GST, top services & ratings" />
         )}
         {ctx.isAdmin && (

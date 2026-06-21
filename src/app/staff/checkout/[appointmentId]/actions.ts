@@ -10,6 +10,7 @@ import {
 } from "@/lib/billing/gst";
 import { recordEarnings } from "@/lib/commissions/record";
 import { redeemGiftCard } from "@/lib/giftcards/redeem";
+import { resolveCoupon, recordCouponRedemption } from "@/lib/coupons/apply";
 
 const METHODS = ["upi", "cash", "card"];
 
@@ -50,6 +51,7 @@ export async function issueInvoice(formData: FormData): Promise<void> {
   const tipPaise = toPaise(formData.get("tip"));
   const formStylistId = String(formData.get("stylistId") ?? "").trim() || null;
   const giftCode = String(formData.get("giftCode") ?? "").trim();
+  const couponCode = String(formData.get("couponCode") ?? "").trim();
   if (!appointmentId || !METHODS.includes(method)) {
     redirect(`/staff/checkout/${appointmentId}?error=` + encodeURIComponent("Pick a payment method."));
   }
@@ -109,28 +111,47 @@ export async function issueInvoice(formData: FormData): Promise<void> {
     .maybeSingle();
   const depositPaise = deposit?.amount_paise ?? 0;
 
-  const { lines, totals } = computeInvoice(
-    [
-      {
-        description: service!.name,
-        hsnSac: service!.hsn_sac,
-        qty: 1,
-        unitInclPaise: service!.price_paise,
-        gstRatePct: Number(service!.gst_rate),
-        serviceId: service!.id,
-      },
-      ...soldProducts.map(({ p, qty }) => ({
-        description: p.name,
-        hsnSac: p.hsn_sac,
-        qty,
-        unitInclPaise: p.price_paise,
-        gstRatePct: Number(p.gst_rate),
-        productId: p.id,
-      })),
-    ],
-    discountPaise,
-    interState,
-  );
+  const items = [
+    {
+      description: service!.name,
+      hsnSac: service!.hsn_sac,
+      qty: 1,
+      unitInclPaise: service!.price_paise,
+      gstRatePct: Number(service!.gst_rate),
+      serviceId: service!.id,
+    },
+    ...soldProducts.map(({ p, qty }) => ({
+      description: p.name,
+      hsnSac: p.hsn_sac,
+      qty,
+      unitInclPaise: p.price_paise,
+      gstRatePct: Number(p.gst_rate),
+      productId: p.id,
+    })),
+  ];
+
+  // Resolve a coupon (if any) on the GST-inclusive subtotal; fold it into the
+  // invoice discount. A bad/expired code stops checkout with a clear message.
+  const subtotalInclPaise = items.reduce((s, it) => s + it.qty * it.unitInclPaise, 0);
+  let couponId: string | null = null;
+  let couponDiscountPaise = 0;
+  if (couponCode) {
+    const resolved = await resolveCoupon(supabase, {
+      organizationId: appt!.organization_id,
+      code: couponCode,
+      subtotalInclPaise,
+      customerId: appt!.customer_id,
+    });
+    if (resolved && !resolved.ok) {
+      redirect(`/staff/checkout/${appointmentId}?error=` + encodeURIComponent(resolved.reason));
+    }
+    if (resolved && resolved.ok) {
+      couponId = resolved.couponId;
+      couponDiscountPaise = resolved.discountPaise;
+    }
+  }
+
+  const { lines, totals } = computeInvoice(items, discountPaise + couponDiscountPaise, interState);
 
   // Atomic, authorised invoice number.
   const { data: seq, error: seqErr } = await supabase.rpc("next_invoice_seq", {
@@ -159,6 +180,7 @@ export async function issueInvoice(formData: FormData): Promise<void> {
       total_paise: totals.totalPaise,
       deposit_paise: depositPaise,
       tip_paise: tipPaise,
+      coupon_id: couponId,
       status: "paid",
       payment_method: method,
       paid_at: new Date().toISOString(),
@@ -195,6 +217,17 @@ export async function issueInvoice(formData: FormData): Promise<void> {
         p_invoice_id: invoice!.id,
       });
     }
+  }
+
+  // Record the coupon use (drives usage limits).
+  if (couponId) {
+    await recordCouponRedemption(supabase, {
+      couponId,
+      organizationId: appt!.organization_id,
+      invoiceId: invoice!.id,
+      customerId: appt!.customer_id,
+      amountPaise: couponDiscountPaise,
+    });
   }
 
   // Redeem a gift card as a tender against the balance after any deposit (gift

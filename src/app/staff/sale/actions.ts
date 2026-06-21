@@ -11,6 +11,7 @@ import {
 } from "@/lib/billing/gst";
 import { recordEarnings } from "@/lib/commissions/record";
 import { redeemGiftCard } from "@/lib/giftcards/redeem";
+import { resolveCoupon, recordCouponRedemption } from "@/lib/coupons/apply";
 
 const METHODS = ["upi", "cash", "card"];
 
@@ -93,19 +94,38 @@ export async function recordSale(formData: FormData): Promise<void> {
   const tipPaise = Number.isFinite(tipRupees) && tipRupees > 0 ? Math.round(tipRupees * 100) : 0;
   const stylistId = String(formData.get("stylistId") ?? "").trim() || null;
   const giftCode = String(formData.get("giftCode") ?? "").trim();
+  const couponCode = String(formData.get("couponCode") ?? "").trim();
 
-  const { lines, totals } = computeInvoice(
-    sold.map(({ p, qty }) => ({
-      description: p.name,
-      hsnSac: p.hsn_sac,
-      qty,
-      unitInclPaise: p.price_paise,
-      gstRatePct: Number(p.gst_rate),
-      productId: p.id,
-    })),
-    discountPaise,
-    interState,
-  );
+  const items = sold.map(({ p, qty }) => ({
+    description: p.name,
+    hsnSac: p.hsn_sac,
+    qty,
+    unitInclPaise: p.price_paise,
+    gstRatePct: Number(p.gst_rate),
+    productId: p.id,
+  }));
+
+  // Resolve a coupon on the GST-inclusive subtotal; a bad code stops the sale.
+  const subtotalInclPaise = items.reduce((s, it) => s + it.qty * it.unitInclPaise, 0);
+  let couponId: string | null = null;
+  let couponDiscountPaise = 0;
+  if (couponCode) {
+    const resolved = await resolveCoupon(supabase, {
+      organizationId: branch!.organization_id,
+      code: couponCode,
+      subtotalInclPaise,
+      customerId,
+    });
+    if (resolved && !resolved.ok) {
+      redirect(`${back}&error=` + encodeURIComponent(resolved.reason));
+    }
+    if (resolved && resolved.ok) {
+      couponId = resolved.couponId;
+      couponDiscountPaise = resolved.discountPaise;
+    }
+  }
+
+  const { lines, totals } = computeInvoice(items, discountPaise + couponDiscountPaise, interState);
 
   const { data: seq, error: seqErr } = await supabase.rpc("next_invoice_seq", { p_branch_id: branchId });
   if (seqErr || seq == null) {
@@ -131,6 +151,7 @@ export async function recordSale(formData: FormData): Promise<void> {
       total_paise: totals.totalPaise,
       deposit_paise: 0,
       tip_paise: tipPaise,
+      coupon_id: couponId,
       status: "paid",
       payment_method: method,
       paid_at: new Date().toISOString(),
@@ -165,6 +186,16 @@ export async function recordSale(formData: FormData): Promise<void> {
         p_invoice_id: invoice!.id,
       });
     }
+  }
+
+  if (couponId) {
+    await recordCouponRedemption(supabase, {
+      couponId,
+      organizationId: branch!.organization_id,
+      invoiceId: invoice!.id,
+      customerId,
+      amountPaise: couponDiscountPaise,
+    });
   }
 
   // Redeem a gift card as a tender (gift cards don't pay tips).

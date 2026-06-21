@@ -43,6 +43,7 @@ Copy-Item .env.example .env.local
 #       supabase/migrations/0010_inventory_retail.sql
 #       supabase/migrations/0011_commissions_tips.sql
 #       supabase/migrations/0012_gift_cards.sql
+#       supabase/migrations/0013_coupons.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -261,6 +262,25 @@ without changing the invoice's taxable value or GST. The invoice shows
 Pure helpers (redeemable, applicable amount, effective status) live in
 [src/lib/giftcards/engine.ts](src/lib/giftcards/engine.ts).
 
+### Phase 3 — Coupons, discounts & festival offers
+
+Run discount codes (percent or flat ₹) with eligibility rules, redeemed at the till:
+
+```
+/staff/coupons               create/edit codes (percent or ₹ off, caps, min bill, validity, usage limits)
+/staff/checkout/[id]         enter a code → validated & applied to the bill
+/staff/sale                  coupons work on walk-in retail too
+```
+
+A coupon yields a discount on the **GST-inclusive** subtotal that flows straight
+into the existing invoice discount — `computeInvoice()` allocates it across lines
+and backs GST out correctly, so **no special tax handling** is needed. Eligibility
+(active, festival window, minimum bill, total + per-customer usage limits) is pure
+and testable in [src/lib/coupons/engine.ts](src/lib/coupons/engine.ts); an invalid
+or expired code **stops checkout with a clear message** rather than silently
+failing. Every use is logged in `coupon_redemptions` (which drives the limits) and
+stamped on the invoice. Codes are org-scoped (valid across the brand).
+
 ### Phase 1 (finished) — front desk: admin, calendar, POS & GST invoices
 
 The staff/owner side now exists end-to-end under `/staff` (all RLS-scoped — staff
@@ -315,8 +335,8 @@ src/
     rewards/          # Phase 2 loyalty: balance/tier/streak + redeem + invite
     stylists/         # Phase 2 stylist profiles + "book the look" + reviews
     review/           # Phase 2 customer review flow (rate a completed visit)
-    staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist,
-                      #   customers, reports, messages, inventory, sale, payroll, gift-cards
+    staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
+                      #   reports, messages, inventory, sale, payroll, gift-cards, coupons
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -334,6 +354,9 @@ src/
   lib/giftcards/
     engine.ts         # pure gift card helpers: redeemable, applicable amount, status
     redeem.ts         # apply a card to a bill as a tender + write its ledger row
+  lib/coupons/
+    engine.ts         # pure coupon eligibility + discount math
+    apply.ts          # resolve a code (lookup + usage limits) and record a redemption
   lib/payments/
     provider.ts       # provider-agnostic PaymentProvider interface
     stub.ts           # sandbox adapter (settles inline, no real charge)
@@ -363,6 +386,7 @@ supabase/
     0010_inventory_retail.sql   # retail products, stock ledger, combined POS
     0011_commissions_tips.sql   # stylist commission rates, tips, earnings ledger
     0012_gift_cards.sql         # stored-value gift cards + redemption ledger
+    0013_coupons.sql            # discount codes / festival offers + redemption log
 ```
 
 ## Multi-tenancy model

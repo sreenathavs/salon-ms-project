@@ -149,6 +149,11 @@ export default async function SalePage({
           </div>
 
           <label style={{ display: "grid", gap: 4 }}>
+            <span style={{ fontWeight: 600, fontSize: 14 }}>Coupon code (optional)</span>
+            <input name="couponCode" placeholder="DIWALI20" autoCapitalize="characters" style={{ ...inputStyle, fontFamily: "monospace", letterSpacing: 0.5 }} />
+          </label>
+
+          <label style={{ display: "grid", gap: 4 }}>
             <span style={{ fontWeight: 600, fontSize: 14 }}>Gift card code (optional)</span>
             <input name="giftCode" placeholder="GC-XXXX-XXXX" autoCapitalize="characters" style={{ ...inputStyle, fontFamily: "monospace", letterSpacing: 0.5 }} />
           </label>
