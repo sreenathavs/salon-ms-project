@@ -33,6 +33,9 @@ Copy-Item .env.example .env.local
 #    Option A — Supabase SQL editor: paste, in order:
 #       supabase/migrations/0001_init_multitenant.sql
 #       supabase/migrations/0002_loyalty.sql
+#       supabase/migrations/0003_referrals.sql
+#       supabase/migrations/0004_stylists.sql
+#       supabase/migrations/0005_waitlist.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -78,6 +81,40 @@ Platinum on lifetime points), plus a milestone bonus every 3rd visit within a
 an org member), same as booking. **Deposits / paid redemptions are deferred** —
 no payment gateway is wired in this phase.
 
+### Phase 2 — Referrals
+
+Every customer gets a shareable code (`/rewards` → "Invite friends"). A
+`?ref=CODE` link drops the code into a cookie (middleware); when a brand-new
+customer books their first visit, both sides earn points via the same loyalty
+ledger (a `bonus` transaction). Logic in
+[src/lib/loyalty/referral.ts](src/lib/loyalty/referral.ts); unique on
+`referee_customer_id` keeps it idempotent.
+
+### Phase 2 — Stylist profiles & "book the look"
+
+```
+/stylists              the artist roster (avatars, specialties, ratings)
+/stylists/[id]         profile + portfolio gallery → "Book with {name}"
+```
+
+Picking a stylist threads `?stylist=ID` through the booking flow; availability
+then reflects that stylist's calendar and the appointment records `stylist_id`.
+Profiles are marketing content, read service-role (standalone from staff
+`memberships` so they publish without an auth login and seed cleanly).
+
+### Phase 2 — Walk-in & waitlist
+
+```
+/book/[serviceId]/waitlist   customer self-join when nothing fits (no login needed)
+/waitlist/joined             confirmation
+/staff/waitlist              front-desk queue: add walk-ins, notify → seat → serve
+```
+
+`/staff/waitlist` uses the normal (RLS) client — staff are org members, so they
+only ever see their own branch's queue. Customer self-join runs service-role.
+**Staff access needs a `memberships` row for your auth user** (the salon admin
+UI that provisions staff is a parked Phase 1 item).
+
 The booking write uses `SUPABASE_SERVICE_ROLE_KEY` server-side (a client isn't an
 org member, so RLS would otherwise block the insert) — make sure it's set in
 `.env.local`.
@@ -91,17 +128,23 @@ src/
     page.tsx          # landing — "Book your look in < 60s"
     book/page.tsx     # Phase 1 booking stub (service picker, reads Supabase)
     globals.css       # design tokens, dark mode, thumb-friendly components
-    rewards/          # Phase 2 loyalty: balance/tier/streak + redeem flow
+    rewards/          # Phase 2 loyalty: balance/tier/streak + redeem + invite
+    stylists/         # Phase 2 stylist profiles + "book the look"
+    staff/waitlist/   # Phase 2 front-desk walk-in & waitlist queue
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
   lib/loyalty/
-    engine.ts         # pure rules: points, tiers, streaks, multipliers
-    award.ts          # credit points for a visit (service-role, idempotent)
+    engine.ts         # pure rules: points, tiers, streaks, multipliers, referral
+    award.ts          # credit points for a visit / bonus (service-role, idempotent)
+    referral.ts       # attribute + reward referrals on first booking
 supabase/
   migrations/
     0001_init_multitenant.sql   # schema + RLS (HQ → franchisee → branch)
     0002_loyalty.sql            # loyalty accounts, ledger, rewards, redemptions
+    0003_referrals.sql          # referral codes + referrals table
+    0004_stylists.sql           # stylist profiles + appointments.stylist_id
+    0005_waitlist.sql           # walk-in & waitlist queue
 ```
 
 ## Multi-tenancy model

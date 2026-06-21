@@ -16,6 +16,15 @@ export default function Home() {
         Book now
       </Link>
 
+      <div style={{ display: "flex", gap: 14, marginTop: 16, justifyContent: "center" }}>
+        <Link href="/stylists" className="muted" style={{ fontWeight: 600 }}>
+          Meet the artists →
+        </Link>
+        <Link href="/rewards" className="muted" style={{ fontWeight: 600 }}>
+          My rewards →
+        </Link>
+      </div>
+
       <div className="card" style={{ marginTop: 28 }}>
         <strong>Why SalonMS?</strong>
         <ul className="muted" style={{ paddingLeft: 18, marginBottom: 0 }}>

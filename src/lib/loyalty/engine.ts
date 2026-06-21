@@ -153,8 +153,24 @@ export function canRedeem(
 
 /** Short, human-friendly voucher code, e.g. "GLOW-7F3A9C". */
 export function voucherCode(prefix = "GLOW"): string {
+  return `${prefix}-${randomCode(6)}`;
+}
+
+// -----------------------------------------------------------------------------
+// Referrals — both sides earn points when a referred friend books their first
+// visit. Reuses the loyalty ledger (credited as a `bonus` transaction).
+// -----------------------------------------------------------------------------
+export const REFERRAL_REFERRER_POINTS = 150; // the inviter
+export const REFERRAL_REFEREE_POINTS = 100; // the friend who joined
+
+/** A shareable per-customer referral code, e.g. "GLOWAB23". */
+export function referralCode(prefix = "GLOW"): string {
+  return `${prefix}${randomCode(4)}`;
+}
+
+function randomCode(len: number): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no ambiguous 0/O/1/I
   let body = "";
-  for (let i = 0; i < 6; i++) body += chars[Math.floor(Math.random() * chars.length)];
-  return `${prefix}-${body}`;
+  for (let i = 0; i < len; i++) body += chars[Math.floor(Math.random() * chars.length)];
+  return body;
 }

@@ -31,10 +31,12 @@ export default async function SlotPicker({
   searchParams,
 }: {
   params: { serviceId: string };
-  searchParams: { date?: string; error?: string };
+  searchParams: { date?: string; error?: string; stylist?: string };
 }) {
   const days = upcomingDays();
   const selectedDate = searchParams.date ?? days[0].iso;
+  const stylistId = searchParams.stylist || null;
+  const stylistParam = stylistId ? `&stylist=${stylistId}` : "";
 
   let service:
     | { id: string; name: string; price_paise: number; duration_min: number; branch_id: string }
@@ -53,13 +55,17 @@ export default async function SlotPicker({
     if (svc) {
       const dayStart = `${selectedDate}T00:00:00+05:30`;
       const dayEnd = `${selectedDate}T23:59:59+05:30`;
-      const { data: appts } = await supabase
+      // When a specific stylist is chosen, show that stylist's availability;
+      // otherwise show the branch's (chair-agnostic) booked slots.
+      let apptQuery = supabase
         .from("appointments")
         .select("starts_at, ends_at")
         .eq("branch_id", svc.branch_id)
         .gte("starts_at", dayStart)
         .lte("starts_at", dayEnd)
         .neq("status", "cancelled");
+      if (stylistId) apptQuery = apptQuery.eq("stylist_id", stylistId);
+      const { data: appts } = await apptQuery;
       booked = (appts ?? []).map((a) => ({
         start: new Date(a.starts_at),
         end: new Date(a.ends_at),
@@ -105,7 +111,7 @@ export default async function SlotPicker({
           return (
             <Link
               key={d.iso}
-              href={`/book/${params.serviceId}?date=${d.iso}`}
+              href={`/book/${params.serviceId}?date=${d.iso}${stylistParam}`}
               style={{
                 flex: "0 0 auto",
                 padding: "10px 14px",
@@ -133,7 +139,7 @@ export default async function SlotPicker({
             return (
               <Link
                 key={iso}
-                href={`/book/${params.serviceId}/confirm?start=${encodeURIComponent(iso)}`}
+                href={`/book/${params.serviceId}/confirm?start=${encodeURIComponent(iso)}${stylistParam}`}
                 style={{
                   padding: "12px 0",
                   textAlign: "center",
@@ -154,6 +160,15 @@ export default async function SlotPicker({
           <span className="muted">No slots left for this day. Try another date.</span>
         </div>
       )}
+
+      {/* Walk-in safety net — join the queue if nothing fits. */}
+      <Link
+        href={`/book/${params.serviceId}/waitlist`}
+        className="muted"
+        style={{ display: "block", textAlign: "center", marginTop: 16, fontWeight: 600 }}
+      >
+        Can&apos;t find a time? Join the waitlist →
+      </Link>
     </main>
   );
 }

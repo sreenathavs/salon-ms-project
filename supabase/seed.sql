@@ -44,3 +44,49 @@ cross join (values
   ('Free Express Glow Facial', 'Our Gen Z favourite',      900, 'freebie',          0,     'platinum')
 ) as r(name, description, cost_points, kind, value, min_tier)
 where o.name = 'Glow & Co.';
+
+-- -----------------------------------------------------------------------------
+-- Phase 2: stylist profiles for "book the look". Portfolio images are remote
+-- placeholders (swap for Supabase Storage URLs in production).
+-- -----------------------------------------------------------------------------
+insert into stylists (organization_id, branch_id, name, title, bio, specialties, avatar_url, portfolio_urls, instagram, rating)
+select
+  b.organization_id, b.id, st.name, st.title, st.bio,
+  st.specialties, st.avatar_url, st.portfolio_urls, st.instagram, st.rating
+from branches b
+cross join (values
+  (
+    'Aanya Kapoor', 'Senior Stylist & Colourist',
+    'Balayage obsessive. I live for lived-in colour and curls that bounce.',
+    array['Balayage', 'Curly cuts', 'Gloss'],
+    'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&h=200&fit=crop',
+    array[
+      'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=400&h=400&fit=crop',
+      'https://images.unsplash.com/photo-1521146764736-56c929d59c83?w=400&h=400&fit=crop'
+    ],
+    'aanya.hair', 4.9
+  ),
+  (
+    'Rohan Mehta', 'Barber & Grooming Lead',
+    'Sharp fades, beard sculpts, and a hot-towel finish every time.',
+    array['Fades', 'Beard sculpt', 'Grooming'],
+    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&h=200&fit=crop',
+    array[
+      'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=400&h=400&fit=crop',
+      'https://images.unsplash.com/photo-1599351431202-1e0f0137899a?w=400&h=400&fit=crop'
+    ],
+    'rohan.cuts', 4.8
+  ),
+  (
+    'Meera Nair', 'Skin & Nails Artist',
+    'Glass-skin facials and nail art that pops on the gram.',
+    array['Facials', 'Nail art', 'Mani-pedi'],
+    'https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?w=200&h=200&fit=crop',
+    array[
+      'https://images.unsplash.com/photo-1604654894610-df63bc536371?w=400&h=400&fit=crop',
+      'https://images.unsplash.com/photo-1632345031435-8727f6897d53?w=400&h=400&fit=crop'
+    ],
+    'meera.glow', 5.0
+  )
+) as st(name, title, bio, specialties, avatar_url, portfolio_urls, instagram, rating)
+where b.name = 'Glow & Co. — Banjara Hills';

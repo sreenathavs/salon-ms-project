@@ -1,9 +1,11 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { awardBookingPoints } from "@/lib/loyalty/award";
+import { rewardReferralIfEligible } from "@/lib/loyalty/referral";
 
 /** Bounce back to the slot picker with a user-facing error message. */
 function failBooking(serviceId: string, message: string): never {
@@ -18,6 +20,7 @@ function failBooking(serviceId: string, message: string): never {
 export async function createBooking(formData: FormData): Promise<void> {
   const serviceId = String(formData.get("serviceId") ?? "");
   const startIso = String(formData.get("start") ?? "");
+  const stylistId = String(formData.get("stylistId") ?? "") || null;
 
   // 1. Require an authenticated client.
   const supabase = createClient();
@@ -48,15 +51,17 @@ export async function createBooking(formData: FormData): Promise<void> {
 
   const end = new Date(start.getTime() + service.duration_min * 60_000);
 
-  // 3. Re-check the slot is free (guard against double-booking).
-  const { data: clash } = await admin
+  // 3. Re-check the slot is free (guard against double-booking). When a specific
+  //    stylist is requested, check that stylist's calendar; otherwise the branch.
+  let clashQuery = admin
     .from("appointments")
     .select("id")
     .eq("branch_id", service.branch_id)
     .neq("status", "cancelled")
     .lt("starts_at", end.toISOString())
-    .gt("ends_at", start.toISOString())
-    .limit(1);
+    .gt("ends_at", start.toISOString());
+  if (stylistId) clashQuery = clashQuery.eq("stylist_id", stylistId);
+  const { data: clash } = await clashQuery.limit(1);
   if (clash && clash.length > 0) {
     failBooking(serviceId, "Someone just took that slot. Please pick another time.");
   }
@@ -70,6 +75,7 @@ export async function createBooking(formData: FormData): Promise<void> {
     .maybeSingle();
 
   let customerId = existing?.id;
+  const isNewCustomer = !customerId;
   if (!customerId) {
     const { data: created } = await admin
       .from("customers")
@@ -80,7 +86,7 @@ export async function createBooking(formData: FormData): Promise<void> {
     customerId = created.id;
   }
 
-  // 5. Create the appointment.
+  // 5. Create the appointment (optionally with a chosen stylist).
   const { data: appt } = await admin
     .from("appointments")
     .insert({
@@ -88,6 +94,7 @@ export async function createBooking(formData: FormData): Promise<void> {
       branch_id: service.branch_id,
       customer_id: customerId,
       service_id: service.id,
+      stylist_id: stylistId,
       starts_at: start.toISOString(),
       ends_at: end.toISOString(),
       status: "booked",
@@ -108,6 +115,22 @@ export async function createBooking(formData: FormData): Promise<void> {
     });
   } catch {
     // swallow — booking is already committed; points can be reconciled later.
+  }
+
+  // 7. Referral: if this is the customer's first visit and they arrived via a
+  //    referral code, reward both sides. Best-effort, never blocks the booking.
+  if (isNewCustomer) {
+    const refCode = cookies().get("salonms_ref")?.value ?? null;
+    try {
+      await rewardReferralIfEligible(admin, {
+        organizationId: service.organization_id,
+        refereeCustomerId: customerId,
+        refCode,
+        qualifyingAppointmentId: appt.id,
+      });
+    } catch {
+      // swallow — referral can be reconciled later.
+    }
   }
 
   redirect(`/book/confirmed?id=${appt.id}`);

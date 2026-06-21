@@ -1,11 +1,14 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ensureReferralCode } from "@/lib/loyalty/referral";
 import {
   canRedeem,
   nextTierProgress,
   tierInfo,
+  REFERRAL_REFERRER_POINTS,
   type Tier,
 } from "@/lib/loyalty/engine";
 import { redeemReward } from "./actions";
@@ -60,7 +63,7 @@ export default async function RewardsPage({
   // Resolve the customer by phone (one brand in this build).
   const { data: customer } = await admin
     .from("customers")
-    .select("id, organization_id")
+    .select("id, organization_id, referral_code")
     .eq("phone", phone)
     .limit(1)
     .maybeSingle();
@@ -76,8 +79,20 @@ export default async function RewardsPage({
   } | null = null;
   let rewards: Reward[] = [];
   let activity: { id: string; type: string; points: number; reason: string | null; created_at: string }[] = [];
+  let referral: { code: string; count: number } | null = null;
 
   if (customer) {
+    // Ensure the customer has a shareable referral code, and count successes.
+    const code = await ensureReferralCode(admin, customer);
+    if (code) {
+      const { count } = await admin
+        .from("referrals")
+        .select("id", { count: "exact", head: true })
+        .eq("referrer_customer_id", customer.id)
+        .eq("status", "rewarded");
+      referral = { code, count: count ?? 0 };
+    }
+
     const { data: acct } = await admin
       .from("loyalty_accounts")
       .select("id, points_balance, lifetime_points, tier, current_streak, longest_streak")
@@ -175,6 +190,53 @@ export default async function RewardsPage({
           </div>
         </div>
       </div>
+
+      {/* Invite friends */}
+      {referral &&
+        (() => {
+          const h = headers();
+          const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+          const proto = h.get("x-forwarded-proto") ?? "https";
+          const shareUrl = host ? `${proto}://${host}/book?ref=${referral.code}` : `/book?ref=${referral.code}`;
+          const waText = encodeURIComponent(
+            `Come glow with me ✨ Book at Glow & Co. with my code ${referral.code} — we both earn rewards! ${shareUrl}`
+          );
+          return (
+            <div className="card">
+              <div style={{ fontWeight: 700 }}>Invite friends, both earn 🎁</div>
+              <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
+                Your friend gets a welcome bonus and you earn{" "}
+                <strong>{REFERRAL_REFERRER_POINTS} pts</strong> when they book their first visit.
+                {referral.count > 0 && ` You've referred ${referral.count} so far!`}
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  marginTop: 10,
+                  padding: "10px 12px",
+                  borderRadius: 12,
+                  border: "1px dashed var(--accent)",
+                }}
+              >
+                <span style={{ fontWeight: 800, letterSpacing: 1, color: "var(--accent)" }}>
+                  {referral.code}
+                </span>
+                <a
+                  href={`https://wa.me/?text=${waText}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn"
+                  style={{ width: "auto", padding: "8px 14px", minHeight: 0 }}
+                >
+                  Share on WhatsApp
+                </a>
+              </div>
+            </div>
+          );
+        })()}
 
       {/* Reward catalog */}
       <h2 style={{ fontSize: 18, marginBottom: 8 }}>Redeem your points</h2>

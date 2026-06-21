@@ -26,9 +26,11 @@ export default async function ConfirmPage({
   searchParams,
 }: {
   params: { serviceId: string };
-  searchParams: { start?: string };
+  searchParams: { start?: string; stylist?: string };
 }) {
   const startIso = searchParams.start ?? "";
+  const stylistId = searchParams.stylist || null;
+  const stylistParam = stylistId ? `&stylist=${stylistId}` : "";
   const start = new Date(startIso);
   if (Number.isNaN(start.getTime())) redirect(`/book/${params.serviceId}`);
 
@@ -38,7 +40,9 @@ export default async function ConfirmPage({
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    redirect(`/login?next=/book/${params.serviceId}/confirm?start=${encodeURIComponent(startIso)}`);
+    redirect(
+      `/login?next=/book/${params.serviceId}/confirm?start=${encodeURIComponent(startIso)}${encodeURIComponent(stylistParam)}`
+    );
   }
 
   let service:
@@ -58,7 +62,9 @@ export default async function ConfirmPage({
   return (
     <main className="container">
       <Link
-        href={`/book/${params.serviceId}`}
+        href={`/book/${params.serviceId}?date=${new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Kolkata",
+        }).format(start)}${stylistParam}`}
         className="muted"
         style={{ textDecoration: "none" }}
       >
@@ -88,6 +94,7 @@ export default async function ConfirmPage({
       <form action={createBooking}>
         <input type="hidden" name="serviceId" value={params.serviceId} />
         <input type="hidden" name="start" value={startIso} />
+        {stylistId && <input type="hidden" name="stylistId" value={stylistId} />}
         <button className="btn" type="submit">
           Confirm booking
         </button>
