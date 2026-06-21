@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatSlotTime } from "@/lib/booking/slots";
+import { waLink, bookingConfirmationText } from "@/lib/notify/whatsapp";
 
 function formatDay(d: Date) {
   return new Intl.DateTimeFormat("en-IN", {
@@ -20,7 +21,7 @@ export default async function ConfirmedPage({
   const id = searchParams.id;
 
   // Verify the booking belongs to the logged-in client before showing it.
-  let detail: { name: string; start: Date } | null = null;
+  let detail: { name: string; start: Date; salonName: string } | null = null;
   if (id) {
     const supabase = createClient();
     const {
@@ -32,7 +33,7 @@ export default async function ConfirmedPage({
       const admin = createAdminClient();
       const { data: appt } = await admin
         .from("appointments")
-        .select("starts_at, services(name), customers(phone)")
+        .select("starts_at, services(name), branches(name), customers(phone)")
         .eq("id", id)
         .single();
       // @ts-expect-error nested select typing is loose without generated types
@@ -41,10 +42,23 @@ export default async function ConfirmedPage({
           // @ts-expect-error nested select typing is loose without generated types
           name: appt.services?.name ?? "Your service",
           start: new Date(appt.starts_at),
+          // @ts-expect-error nested select typing is loose without generated types
+          salonName: appt.branches?.name ?? "the salon",
         };
       }
     }
   }
+
+  const shareUrl = detail
+    ? waLink(
+        null,
+        bookingConfirmationText({
+          salonName: detail.salonName,
+          serviceName: detail.name,
+          start: detail.start,
+        }),
+      )
+    : null;
 
   return (
     <main className="container" style={{ textAlign: "center" }}>
@@ -63,10 +77,16 @@ export default async function ConfirmedPage({
       )}
 
       <p className="muted" style={{ fontSize: 13 }}>
-        A confirmation is on its way to your WhatsApp. See you soon! 💜
+        See you soon! 💜 Save your booking to WhatsApp so you don&apos;t forget.
       </p>
 
-      <Link href="/" className="btn" style={{ marginTop: 16 }}>
+      {shareUrl && (
+        <a href={shareUrl} target="_blank" rel="noopener noreferrer" className="btn" style={{ marginTop: 4 }}>
+          Save to WhatsApp
+        </a>
+      )}
+
+      <Link href="/" className="btn" style={{ marginTop: 12, background: "transparent", color: "var(--accent)", border: "1px solid var(--border)" }}>
         Done
       </Link>
     </main>

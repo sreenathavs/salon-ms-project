@@ -11,8 +11,13 @@ with org as (
   returning id
 ),
 branch as (
-  insert into branches (organization_id, name, city, gstin, timezone)
-  select id, 'Glow & Co. — Banjara Hills', 'Hyderabad', '36ABCDE1234F1Z5', 'Asia/Kolkata'
+  insert into branches (
+    organization_id, name, city, gstin, timezone,
+    address, phone, upi_vpa, open_hour, close_hour, invoice_prefix
+  )
+  select
+    id, 'Glow & Co. — Banjara Hills', 'Hyderabad', '36ABCDE1234F1Z5', 'Asia/Kolkata',
+    'Road No. 12, Banjara Hills', '+919876543210', 'glowandco@upi', 10, 20, 'GLO'
   from org
   returning id, organization_id
 )

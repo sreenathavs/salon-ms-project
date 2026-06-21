@@ -33,6 +33,12 @@ export default function Home() {
           <li>Earn points &amp; rewards every visit</li>
         </ul>
       </div>
+
+      <p style={{ textAlign: "center", marginTop: 22 }}>
+        <Link href="/staff" className="muted" style={{ fontSize: 13 }}>
+          Salon staff? Open the front desk →
+        </Link>
+      </p>
     </main>
   );
 }

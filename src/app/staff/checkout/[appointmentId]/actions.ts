@@ -1,0 +1,134 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import {
+  computeInvoice,
+  financialYear,
+  formatInvoiceNumber,
+  derivePrefix,
+} from "@/lib/billing/gst";
+
+const METHODS = ["upi", "cash", "card"];
+
+/**
+ * Issue a GST invoice for an appointment and mark it paid + completed. Runs as
+ * the staff member (RLS scopes it to their branch). The invoice number comes
+ * from an atomic SECURITY DEFINER sequence so numbering is gap-controlled and
+ * authorised per branch.
+ */
+export async function issueInvoice(formData: FormData): Promise<void> {
+  const appointmentId = String(formData.get("appointmentId") ?? "");
+  const method = String(formData.get("paymentMethod") ?? "");
+  const interState = String(formData.get("interState") ?? "") === "true";
+  const discountRupees = parseFloat(String(formData.get("discount") ?? "0"));
+  const discountPaise = Number.isFinite(discountRupees) && discountRupees > 0
+    ? Math.round(discountRupees * 100)
+    : 0;
+  if (!appointmentId || !METHODS.includes(method)) {
+    redirect(`/staff/checkout/${appointmentId}?error=` + encodeURIComponent("Pick a payment method."));
+  }
+
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login?next=/staff/calendar");
+
+  // Don't double-invoice.
+  const { data: existing } = await supabase
+    .from("invoices")
+    .select("id")
+    .eq("appointment_id", appointmentId)
+    .maybeSingle();
+  if (existing) redirect(`/staff/invoice/${existing.id}`);
+
+  const { data: appt } = await supabase
+    .from("appointments")
+    .select("id, organization_id, branch_id, customer_id, service_id")
+    .eq("id", appointmentId)
+    .single();
+  if (!appt) redirect("/staff/calendar?error=" + encodeURIComponent("Appointment not found."));
+
+  const { data: service } = await supabase
+    .from("services")
+    .select("id, name, price_paise, gst_rate, hsn_sac")
+    .eq("id", appt!.service_id)
+    .single();
+  if (!service) redirect(`/staff/checkout/${appointmentId}?error=` + encodeURIComponent("Service not found."));
+
+  const { data: branch } = await supabase
+    .from("branches")
+    .select("name, gstin, invoice_prefix, upi_vpa")
+    .eq("id", appt!.branch_id)
+    .single();
+
+  const { lines, totals } = computeInvoice(
+    [
+      {
+        description: service!.name,
+        hsnSac: service!.hsn_sac,
+        qty: 1,
+        unitInclPaise: service!.price_paise,
+        gstRatePct: Number(service!.gst_rate),
+        serviceId: service!.id,
+      },
+    ],
+    discountPaise,
+    interState,
+  );
+
+  // Atomic, authorised invoice number.
+  const { data: seq, error: seqErr } = await supabase.rpc("next_invoice_seq", {
+    p_branch_id: appt!.branch_id,
+  });
+  if (seqErr || seq == null) {
+    redirect(`/staff/checkout/${appointmentId}?error=` + encodeURIComponent("Could not allocate an invoice number."));
+  }
+  const prefix = branch?.invoice_prefix || derivePrefix(branch?.name ?? "INV");
+  const number = formatInvoiceNumber(prefix, financialYear(), seq as number);
+
+  const { data: invoice } = await supabase
+    .from("invoices")
+    .insert({
+      organization_id: appt!.organization_id,
+      branch_id: appt!.branch_id,
+      number,
+      customer_id: appt!.customer_id,
+      appointment_id: appt!.id,
+      gstin: branch?.gstin ?? null,
+      subtotal_paise: totals.subtotalPaise,
+      discount_paise: totals.discountPaise,
+      cgst_paise: totals.cgstPaise,
+      sgst_paise: totals.sgstPaise,
+      igst_paise: totals.igstPaise,
+      total_paise: totals.totalPaise,
+      status: "paid",
+      payment_method: method,
+      paid_at: new Date().toISOString(),
+      created_by: user.id,
+    })
+    .select("id")
+    .single();
+  if (!invoice) {
+    redirect(`/staff/checkout/${appointmentId}?error=` + encodeURIComponent("Could not save the invoice."));
+  }
+
+  await supabase.from("invoice_items").insert(
+    lines.map((l) => ({
+      invoice_id: invoice!.id,
+      service_id: l.serviceId ?? null,
+      description: l.description,
+      hsn_sac: l.hsnSac,
+      qty: l.qty,
+      gst_rate: l.gstRatePct,
+      taxable_paise: l.taxablePaise,
+      tax_paise: l.taxPaise,
+      line_total_paise: l.netInclPaise,
+    })),
+  );
+
+  await supabase.from("appointments").update({ status: "completed" }).eq("id", appt!.id);
+
+  redirect(`/staff/invoice/${invoice!.id}`);
+}

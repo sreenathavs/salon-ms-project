@@ -1,0 +1,79 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getStaffContext } from "@/lib/staff/context";
+import { claimInvites } from "@/lib/staff/invites";
+
+function roleLabel(role: string): string {
+  return role.charAt(0).toUpperCase() + role.slice(1);
+}
+
+export default async function StaffHome() {
+  let ctx = await getStaffContext();
+  if (!ctx) redirect("/login?next=/staff");
+
+  // Pick up any invites sent to this mobile number, then re-resolve.
+  const added = await claimInvites(ctx.userId, ctx.phone);
+  if (added > 0) ctx = (await getStaffContext()) ?? ctx;
+
+  // No salon yet — onboard.
+  if (ctx.memberships.length === 0) {
+    return (
+      <main className="container">
+        <Link href="/" className="muted" style={{ textDecoration: "none" }}>
+          ← Home
+        </Link>
+        <h1 style={{ fontSize: 24, marginTop: 12 }}>Staff</h1>
+        <div className="card">
+          <strong>You&apos;re not part of a salon yet.</strong>
+          <p className="muted" style={{ marginBottom: 12 }}>
+            Run your own salon on SalonMS, or ask your owner to invite{" "}
+            {ctx.phone ? <strong>{ctx.phone}</strong> : "your mobile number"} from their dashboard.
+          </p>
+          <Link href="/staff/setup" className="btn">
+            Set up your salon
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  const topRole = ctx.memberships.some((m) => m.role === "owner")
+    ? "owner"
+    : ctx.memberships[0].role;
+
+  return (
+    <main className="container">
+      <Link href="/" className="muted" style={{ textDecoration: "none" }}>
+        ← Home
+      </Link>
+      <h1 style={{ fontSize: 24, marginTop: 12 }}>Front desk</h1>
+      <p className="muted" style={{ marginTop: 0 }}>
+        Signed in as <strong>{roleLabel(topRole)}</strong>
+        {ctx.branches.length > 0 && <> · {ctx.branches.map((b) => b.name).join(", ")}</>}
+      </p>
+
+      <div style={{ display: "grid", gap: 12, marginTop: 8 }}>
+        <Tile href="/staff/calendar" title="Today's calendar" desc="Appointments, walk-ins, check-out" />
+        <Tile href="/staff/waitlist" title="Waitlist" desc="Live queue & walk-ins" />
+        {ctx.isAdmin && (
+          <Tile href="/staff/settings" title="Settings" desc="Salon, services, staff, GST & UPI" />
+        )}
+      </div>
+    </main>
+  );
+}
+
+function Tile({ href, title, desc }: { href: string; title: string; desc: string }) {
+  return (
+    <Link
+      href={href}
+      className="card"
+      style={{ display: "block", textDecoration: "none", color: "var(--fg)" }}
+    >
+      <div style={{ fontWeight: 700 }}>{title}</div>
+      <div className="muted" style={{ fontSize: 13 }}>
+        {desc}
+      </div>
+    </Link>
+  );
+}

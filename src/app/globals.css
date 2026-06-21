@@ -60,3 +60,12 @@ html, body {
 }
 
 .muted { color: var(--muted); }
+
+/* Print: invoices should render clean on white, hiding nav/actions. */
+@media print {
+  .no-print { display: none !important; }
+  html, body { background: #fff; color: #000; }
+  .container { max-width: 100%; padding: 0; }
+  .card { background: #fff; border: 1px solid #ccc; }
+  .muted { color: #444; }
+}

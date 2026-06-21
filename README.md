@@ -36,6 +36,7 @@ Copy-Item .env.example .env.local
 #       supabase/migrations/0003_referrals.sql
 #       supabase/migrations/0004_stylists.sql
 #       supabase/migrations/0005_waitlist.sql
+#       supabase/migrations/0006_admin_pos.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -119,6 +120,48 @@ The booking write uses `SUPABASE_SERVICE_ROLE_KEY` server-side (a client isn't a
 org member, so RLS would otherwise block the insert) — make sure it's set in
 `.env.local`.
 
+### Phase 1 (finished) — front desk: admin, calendar, POS & GST invoices
+
+The staff/owner side now exists end-to-end under `/staff` (all RLS-scoped — staff
+are org members):
+
+```
+/staff                       front-desk home (claims pending invites; tiles)
+/staff/setup                 stand up a salon — creates org + branch + owner membership
+/staff/settings              salon profile, GST/UPI/hours, services CRUD, staff invites (owner/manager)
+/staff/calendar              day view: confirm / complete / no-show / cancel + front-desk booking
+/staff/checkout/[id]         review bill, apply discount, pick UPI/cash/card → issue invoice
+/staff/invoice/[id]          printable GST invoice (CGST/SGST/IGST) + WhatsApp share
+```
+
+**Onboarding & RBAC.** A logged-in user with no membership runs `/staff/setup` to
+create a salon and become its **owner** (provisioned via the service-role client,
+since they aren't a member yet). Owners/managers invite colleagues by mobile
+number (`staff_invites`); when that number next logs in, `/staff` **claims** the
+invite and creates the membership — no Supabase auth-admin API needed. The
+`app_admin_org_ids()` RLS helper gates branch-settings/staff writes to
+owner/manager.
+
+**POS & GST.** Service prices are stored **GST-inclusive** (the all-in price the
+customer sees), so tax is backed out at checkout — pure math in
+[src/lib/billing/gst.ts](src/lib/billing/gst.ts) (intra-state CGST+SGST by
+default, IGST option). Invoice numbers are allocated by an atomic, authorised
+`next_invoice_seq()` (SECURITY DEFINER) per branch, formatted `PREFIX/FY/0001`.
+**UPI** uses a gateway-free `upi://pay` intent built from the branch VPA
+([src/lib/billing/upi.ts](src/lib/billing/upi.ts)) — it opens any UPI app with the
+amount pre-filled; reconciliation stays manual until a gateway is wired.
+
+**WhatsApp (manual fallback).** Automated WhatsApp Business messaging needs a BSP
++ DLT-registered templates (deferred). Until then,
+[src/lib/notify/whatsapp.ts](src/lib/notify/whatsapp.ts) builds `wa.me` share
+links so staff (or the customer) send the confirmation/bill in one tap — surfaced
+on the confirmed page, the calendar, and the invoice.
+
+> **Seeded brand vs. staff access:** the seed creates a customer-facing demo brand
+> (services + stylists) but no owner (seeding an `auth.users` row is out of scope).
+> To manage it, either run `/staff/setup` for a fresh brand, or insert a membership
+> for your auth UID against the seeded org.
+
 ## Project structure
 
 ```
@@ -130,7 +173,7 @@ src/
     globals.css       # design tokens, dark mode, thumb-friendly components
     rewards/          # Phase 2 loyalty: balance/tier/streak + redeem + invite
     stylists/         # Phase 2 stylist profiles + "book the look"
-    staff/waitlist/   # Phase 2 front-desk walk-in & waitlist queue
+    staff/            # Phase 1 front desk: home, setup, settings, calendar, checkout, invoice, waitlist
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -138,6 +181,14 @@ src/
     engine.ts         # pure rules: points, tiers, streaks, multipliers, referral
     award.ts          # credit points for a visit / bonus (service-role, idempotent)
     referral.ts       # attribute + reward referrals on first booking
+  lib/billing/
+    gst.ts            # pure GST-inclusive split, invoice numbering, ₹ formatting
+    upi.ts            # gateway-free upi://pay intent builder
+  lib/notify/
+    whatsapp.ts       # wa.me share-link + message builders (manual fallback)
+  lib/staff/
+    context.ts        # staff membership + accessible branches
+    invites.ts        # claim staff invites -> memberships (service-role)
 supabase/
   migrations/
     0001_init_multitenant.sql   # schema + RLS (HQ → franchisee → branch)
@@ -145,6 +196,7 @@ supabase/
     0003_referrals.sql          # referral codes + referrals table
     0004_stylists.sql           # stylist profiles + appointments.stylist_id
     0005_waitlist.sql           # walk-in & waitlist queue
+    0006_admin_pos.sql          # branch settings, staff invites, POS invoices + GST
 ```
 
 ## Multi-tenancy model
