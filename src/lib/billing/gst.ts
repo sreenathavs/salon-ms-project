@@ -15,6 +15,7 @@ export type LineInput = {
   /** GST rate as a percent, e.g. 18 for 18%. */
   gstRatePct: number;
   serviceId?: string | null;
+  productId?: string | null;
 };
 
 export type LineComputed = LineInput & {

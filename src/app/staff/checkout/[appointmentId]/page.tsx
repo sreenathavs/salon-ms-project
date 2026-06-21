@@ -51,6 +51,22 @@ export default async function CheckoutPage({
     .eq("id", appt.branch_id)
     .single();
 
+  // Retail products that can be added to this bill.
+  const { data: productRows } = await supabase
+    .from("products")
+    .select("id, name, price_paise, track_stock, stock_qty")
+    .eq("branch_id", appt.branch_id)
+    .eq("is_active", true)
+    .eq("is_retail", true)
+    .order("name");
+  const products = (productRows ?? []) as {
+    id: string;
+    name: string;
+    price_paise: number;
+    track_stock: boolean;
+    stock_qty: number;
+  }[];
+
   // Deposit already collected for this booking (credited against the bill).
   const { data: deposit } = await supabase
     .from("payments")
@@ -128,6 +144,38 @@ export default async function CheckoutPage({
 
       <form action={issueInvoice} style={{ display: "grid", gap: 12, marginTop: 16 }}>
         <input type="hidden" name="appointmentId" value={params.appointmentId} />
+
+        {products.length > 0 && (
+          <fieldset style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 12, margin: 0, display: "grid", gap: 8 }}>
+            <legend style={{ fontWeight: 600, fontSize: 14, padding: "0 6px" }}>Add retail products</legend>
+            {products.map((p) => {
+              const soldOut = p.track_stock && p.stock_qty <= 0;
+              return (
+                <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                  <span style={{ fontSize: 14, opacity: soldOut ? 0.5 : 1 }}>
+                    {p.name}
+                    <span className="muted"> · {formatINR(p.price_paise)}</span>
+                    {p.track_stock && (
+                      <span className="muted" style={{ fontSize: 12 }}> · {soldOut ? "out of stock" : `${p.stock_qty} left`}</span>
+                    )}
+                  </span>
+                  <input
+                    name={`product_qty_${p.id}`}
+                    type="number"
+                    min={0}
+                    max={p.track_stock ? p.stock_qty : undefined}
+                    step="1"
+                    defaultValue={0}
+                    disabled={soldOut}
+                    aria-label={`Quantity of ${p.name}`}
+                    style={{ ...inputStyle, width: 72, textAlign: "center" }}
+                  />
+                </div>
+              );
+            })}
+            <span className="muted" style={{ fontSize: 12 }}>Products are added to the invoice on checkout.</span>
+          </fieldset>
+        )}
 
         <label style={{ display: "grid", gap: 4 }}>
           <span style={{ fontWeight: 600, fontSize: 14 }}>Discount (₹)</span>

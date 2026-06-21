@@ -77,6 +77,49 @@ export async function toggleService(formData: FormData): Promise<void> {
   revalidatePath("/staff/settings");
 }
 
+/** Add or edit a retail/back-bar product (prices in ₹, stored as paise). */
+export async function upsertProduct(formData: FormData): Promise<void> {
+  const branchId = String(formData.get("branchId") ?? "");
+  const orgId = String(formData.get("orgId") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  if (!branchId || !orgId || !name) return;
+
+  const row = {
+    organization_id: orgId,
+    branch_id: branchId,
+    name,
+    sku: String(formData.get("sku") ?? "").trim() || null,
+    category: String(formData.get("category") ?? "").trim() || null,
+    hsn_sac: String(formData.get("hsnSac") ?? "").trim() || null,
+    price_paise: toPaise(formData.get("price")),
+    cost_paise: toPaise(formData.get("cost")),
+    gst_rate: parseFloat(String(formData.get("gstRate") ?? "18")) || 18,
+    track_stock: String(formData.get("trackStock") ?? "") === "true",
+    low_stock_level: Math.max(0, parseInt(String(formData.get("lowStock") ?? "5"), 10) || 0),
+    is_retail: String(formData.get("isRetail") ?? "") === "true",
+  };
+
+  const supabase = createClient();
+  const id = String(formData.get("productId") ?? "");
+  if (id) {
+    await supabase.from("products").update(row).eq("id", id);
+  } else {
+    // New products start at zero stock — receive stock from the Inventory page.
+    await supabase.from("products").insert({ ...row, stock_qty: 0 });
+  }
+  revalidatePath("/staff/settings");
+}
+
+/** Activate / deactivate a product. */
+export async function toggleProduct(formData: FormData): Promise<void> {
+  const id = String(formData.get("productId") ?? "");
+  const active = String(formData.get("active") ?? "") === "true";
+  if (!id) return;
+  const supabase = createClient();
+  await supabase.from("products").update({ is_active: active }).eq("id", id);
+  revalidatePath("/staff/settings");
+}
+
 /** Invite a colleague by mobile number; they're added when they next log in. */
 export async function inviteStaff(formData: FormData): Promise<void> {
   const orgId = String(formData.get("orgId") ?? "");

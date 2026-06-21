@@ -7,6 +7,8 @@ import {
   updateBranch,
   upsertService,
   toggleService,
+  upsertProduct,
+  toggleProduct,
   inviteStaff,
   cancelInvite,
   removeStaff,
@@ -38,6 +40,22 @@ type ServiceRow = {
   is_active: boolean;
 };
 
+type ProductRow = {
+  id: string;
+  name: string;
+  sku: string | null;
+  category: string | null;
+  hsn_sac: string | null;
+  price_paise: number;
+  cost_paise: number;
+  gst_rate: number;
+  track_stock: boolean;
+  stock_qty: number;
+  low_stock_level: number;
+  is_retail: boolean;
+  is_active: boolean;
+};
+
 export default async function SettingsPage({
   searchParams,
 }: {
@@ -64,12 +82,17 @@ export default async function SettingsPage({
   const orgId = ctx.branches.find((b) => b.id === selectedId)!.organization_id;
 
   const supabase = createClient();
-  const [{ data: branch }, { data: services }, { data: memberships }, { data: invites }] =
+  const [{ data: branch }, { data: services }, { data: products }, { data: memberships }, { data: invites }] =
     await Promise.all([
       supabase.from("branches").select("*").eq("id", selectedId).single(),
       supabase
         .from("services")
         .select("id, name, category, price_paise, gst_rate, hsn_sac, duration_min, is_active")
+        .eq("branch_id", selectedId)
+        .order("name"),
+      supabase
+        .from("products")
+        .select("id, name, sku, category, hsn_sac, price_paise, cost_paise, gst_rate, track_stock, stock_qty, low_stock_level, is_retail, is_active")
         .eq("branch_id", selectedId)
         .order("name"),
       supabase
@@ -85,6 +108,7 @@ export default async function SettingsPage({
 
   const b = branch as BranchRow | null;
   const svc = (services ?? []) as ServiceRow[];
+  const prods = (products ?? []) as ProductRow[];
 
   return (
     <main className="container">
@@ -198,6 +222,49 @@ export default async function SettingsPage({
         </form>
       </details>
 
+      {/* ---------------- Products (retail / back-bar) ---------------- */}
+      <h2 style={sectionStyle}>Products</h2>
+      <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
+        Retail goods & back-bar stock. Manage stock levels on the{" "}
+        <Link href="/staff/inventory">Inventory</Link> page.
+      </p>
+      {prods.length === 0 && <p className="muted">No products yet — add your first below.</p>}
+      <div style={{ display: "grid", gap: 8 }}>
+        {prods.map((p) => (
+          <details key={p.id} className="card" style={{ margin: 0 }}>
+            <summary style={{ cursor: "pointer", display: "flex", justifyContent: "space-between" }}>
+              <span style={{ fontWeight: 600, opacity: p.is_active ? 1 : 0.5 }}>
+                {p.name} {!p.is_active && <span className="muted">(hidden)</span>}
+              </span>
+              <span className="muted">
+                {formatINR(p.price_paise)}
+                {p.track_stock ? ` · ${p.stock_qty} in stock` : " · untracked"}
+              </span>
+            </summary>
+            <form action={upsertProduct} style={{ display: "grid", gap: 10, marginTop: 12 }}>
+              <input type="hidden" name="productId" value={p.id} />
+              <ProductFields product={p} orgId={orgId} branchId={selectedId} />
+              <button className="btn" type="submit">Save</button>
+            </form>
+            <form action={toggleProduct} style={{ marginTop: 8 }}>
+              <input type="hidden" name="productId" value={p.id} />
+              <input type="hidden" name="active" value={(!p.is_active).toString()} />
+              <button type="submit" style={ghostBtn}>
+                {p.is_active ? "Hide from sale" : "Show in sale"}
+              </button>
+            </form>
+          </details>
+        ))}
+      </div>
+
+      <details className="card" style={{ marginTop: 8 }}>
+        <summary style={{ cursor: "pointer", fontWeight: 700 }}>+ Add a product</summary>
+        <form action={upsertProduct} style={{ display: "grid", gap: 10, marginTop: 12 }}>
+          <ProductFields orgId={orgId} branchId={selectedId} />
+          <button className="btn" type="submit">Add product</button>
+        </form>
+      </details>
+
       {/* ---------------- Staff ---------------- */}
       <h2 style={sectionStyle}>Team</h2>
       <div style={{ display: "grid", gap: 8 }}>
@@ -302,6 +369,77 @@ function ServiceFields({
         <Field label="Mins" style={{ width: 80 }}>
           <input name="durationMin" type="number" min={5} step="5" defaultValue={service?.duration_min ?? 30} style={inputStyle} />
         </Field>
+      </div>
+    </>
+  );
+}
+
+function ProductFields({
+  product,
+  orgId,
+  branchId,
+}: {
+  product?: ProductRow;
+  orgId: string;
+  branchId: string;
+}) {
+  return (
+    <>
+      <input type="hidden" name="orgId" value={orgId} />
+      <input type="hidden" name="branchId" value={branchId} />
+      <Field label="Name">
+        <input name="name" defaultValue={product?.name ?? ""} required style={inputStyle} />
+      </Field>
+      <div style={{ display: "flex", gap: 10 }}>
+        <Field label="Category" style={{ flex: 1 }}>
+          <input name="category" defaultValue={product?.category ?? ""} placeholder="Hair care" style={inputStyle} />
+        </Field>
+        <Field label="SKU / barcode" style={{ flex: 1 }}>
+          <input name="sku" defaultValue={product?.sku ?? ""} style={inputStyle} />
+        </Field>
+      </div>
+      <div style={{ display: "flex", gap: 10 }}>
+        <Field label="Retail price (₹, incl. GST)" style={{ flex: 1 }}>
+          <input
+            name="price"
+            type="number"
+            min={0}
+            step="1"
+            defaultValue={product ? product.price_paise / 100 : ""}
+            style={inputStyle}
+          />
+        </Field>
+        <Field label="Cost (₹, incl.)" hint="For margin & stock value" style={{ flex: 1 }}>
+          <input
+            name="cost"
+            type="number"
+            min={0}
+            step="1"
+            defaultValue={product ? product.cost_paise / 100 : ""}
+            style={inputStyle}
+          />
+        </Field>
+      </div>
+      <div style={{ display: "flex", gap: 10 }}>
+        <Field label="GST %" style={{ flex: 1 }}>
+          <input name="gstRate" type="number" min={0} max={28} step="0.01" defaultValue={product?.gst_rate ?? 18} style={inputStyle} />
+        </Field>
+        <Field label="HSN" style={{ flex: 1 }}>
+          <input name="hsnSac" defaultValue={product?.hsn_sac ?? "3305"} style={inputStyle} />
+        </Field>
+        <Field label="Low-stock at" style={{ width: 110 }}>
+          <input name="lowStock" type="number" min={0} step="1" defaultValue={product?.low_stock_level ?? 5} style={inputStyle} />
+        </Field>
+      </div>
+      <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
+          <input type="checkbox" name="trackStock" value="true" defaultChecked={product ? product.track_stock : true} />
+          Track stock
+        </label>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
+          <input type="checkbox" name="isRetail" value="true" defaultChecked={product ? product.is_retail : true} />
+          Sell at POS
+        </label>
       </div>
     </>
   );

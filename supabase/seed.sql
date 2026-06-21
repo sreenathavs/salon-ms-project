@@ -141,3 +141,24 @@ from ins_appt ia
 join ins_cust cu on cu.id = ia.customer_id
 join seed_rows sr on sr.phone = cu.phone
 on conflict (appointment_id) do nothing;
+
+-- -----------------------------------------------------------------------------
+-- Phase 3: a small retail shelf so POS, inventory and low-stock alerts have
+-- data. Prices GST-inclusive (like services); goods default to HSN 3305.
+-- -----------------------------------------------------------------------------
+insert into products (
+  organization_id, branch_id, name, sku, category, hsn_sac,
+  price_paise, cost_paise, gst_rate, track_stock, stock_qty, low_stock_level, is_retail
+)
+select
+  b.organization_id, b.id, p.name, p.sku, p.category, '3305',
+  p.price_paise, p.cost_paise, 18.00, true, p.stock_qty, p.low_stock_level, true
+from branches b
+cross join (values
+  ('Argan Repair Shampoo 250ml',  'GLO-SHM-250', 'Hair care',  85000,  48000, 14, 5),
+  ('Hydra Glow Serum 30ml',       'GLO-SER-030', 'Skin care',  120000, 70000, 8,  4),
+  ('Beard Oil — Sandalwood 50ml', 'GLO-BRD-050', 'Grooming',   60000,  32000, 3,  5),
+  ('Heat-Protect Spray 200ml',    'GLO-HPS-200', 'Hair care',  70000,  38000, 0,  4)
+) as p(name, sku, category, price_paise, cost_paise, stock_qty, low_stock_level)
+where b.name = 'Glow & Co. — Banjara Hills'
+on conflict (branch_id, sku) where sku is not null do nothing;

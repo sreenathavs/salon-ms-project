@@ -40,6 +40,7 @@ Copy-Item .env.example .env.local
 #       supabase/migrations/0007_reviews.sql
 #       supabase/migrations/0008_payments_deposits.sql
 #       supabase/migrations/0009_messaging.sql
+#       supabase/migrations/0010_inventory_retail.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -197,6 +198,27 @@ pipeline runs end-to-end (rows show *Sent · stub*). Point any scheduler at
 `/api/notify/dispatch` (header `x-cron-secret` or `?key=`). The manual `wa.me`
 share links remain as the one-tap fallback.
 
+### Phase 3 — Retail products & inventory (combined POS)
+
+The salon can now sell **retail goods** alongside services and track **stock**:
+
+```
+/staff/settings  → Products   catalogue CRUD (price incl. GST, cost, HSN, low-stock, retail/back-bar)
+/staff/inventory              stock levels, low-stock alerts, receive deliveries, adjust (stock take)
+/staff/sale                   walk-in retail sale (products only) → GST invoice
+/staff/checkout/[id]          appointment bill now takes retail products too (combined checkout)
+```
+
+Products mirror services — prices are **GST-inclusive** and flow through the same
+[gst.ts](src/lib/billing/gst.ts) split, so a single invoice can mix services and
+goods (`invoice_items.product_id`). Every stock change goes through one atomic,
+branch-authorised `apply_stock_movement()` (SECURITY DEFINER) that updates on-hand
+quantity **and** writes an auditable `stock_movements` ledger row (purchase / sale
+/ adjustment). Sales draw down stock automatically; low/out-of-stock items are
+flagged on the Inventory page and blocked from over-selling. Pure helpers
+(stock status, inventory value, margin) live in
+[src/lib/inventory/engine.ts](src/lib/inventory/engine.ts).
+
 ### Phase 1 (finished) — front desk: admin, calendar, POS & GST invoices
 
 The staff/owner side now exists end-to-end under `/staff` (all RLS-scoped — staff
@@ -252,7 +274,7 @@ src/
     stylists/         # Phase 2 stylist profiles + "book the look" + reviews
     review/           # Phase 2 customer review flow (rate a completed visit)
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice,
-                      #   waitlist, customers, reports, messages
+                      #   waitlist, customers, reports, messages, inventory, sale
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -262,6 +284,8 @@ src/
     referral.ts       # attribute + reward referrals on first booking
   lib/reviews/
     engine.ts         # pure rating aggregation: average, histogram, stars
+  lib/inventory/
+    engine.ts         # pure stock helpers: status, reorder, inventory value, margin
   lib/payments/
     provider.ts       # provider-agnostic PaymentProvider interface
     stub.ts           # sandbox adapter (settles inline, no real charge)
@@ -288,6 +312,7 @@ supabase/
     0007_reviews.sql            # post-visit reviews & ratings
     0008_payments_deposits.sql  # provider-agnostic payments + no-show deposits
     0009_messaging.sql          # outbound message outbox (WhatsApp/SMS)
+    0010_inventory_retail.sql   # retail products, stock ledger, combined POS
 ```
 
 ## Multi-tenancy model

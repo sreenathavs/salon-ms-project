@@ -11,6 +11,21 @@ import {
 
 const METHODS = ["upi", "cash", "card"];
 
+type ProductLite = {
+  id: string;
+  name: string;
+  hsn_sac: string | null;
+  price_paise: number;
+  gst_rate: number;
+  track_stock: boolean;
+  stock_qty: number;
+};
+
+function parseQty(raw: unknown): number {
+  const n = parseInt(String(raw ?? ""), 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 /**
  * Issue a GST invoice for an appointment and mark it paid + completed. Runs as
  * the staff member (RLS scopes it to their branch). The invoice number comes
@@ -63,6 +78,17 @@ export async function issueInvoice(formData: FormData): Promise<void> {
     .eq("id", appt!.branch_id)
     .single();
 
+  // Retail products added to the bill (qty entered per product on the form).
+  const { data: productRows } = await supabase
+    .from("products")
+    .select("id, name, hsn_sac, price_paise, gst_rate, track_stock, stock_qty")
+    .eq("branch_id", appt!.branch_id)
+    .eq("is_active", true)
+    .eq("is_retail", true);
+  const soldProducts = ((productRows ?? []) as ProductLite[])
+    .map((p) => ({ p, qty: parseQty(formData.get(`product_qty_${p.id}`)) }))
+    .filter((x) => x.qty > 0);
+
   // Credit any deposit already collected for this booking against the bill.
   const { data: deposit } = await supabase
     .from("payments")
@@ -83,6 +109,14 @@ export async function issueInvoice(formData: FormData): Promise<void> {
         gstRatePct: Number(service!.gst_rate),
         serviceId: service!.id,
       },
+      ...soldProducts.map(({ p, qty }) => ({
+        description: p.name,
+        hsnSac: p.hsn_sac,
+        qty,
+        unitInclPaise: p.price_paise,
+        gstRatePct: Number(p.gst_rate),
+        productId: p.id,
+      })),
     ],
     discountPaise,
     interState,
@@ -129,6 +163,7 @@ export async function issueInvoice(formData: FormData): Promise<void> {
     lines.map((l) => ({
       invoice_id: invoice!.id,
       service_id: l.serviceId ?? null,
+      product_id: l.productId ?? null,
       description: l.description,
       hsn_sac: l.hsnSac,
       qty: l.qty,
@@ -138,6 +173,18 @@ export async function issueInvoice(formData: FormData): Promise<void> {
       line_total_paise: l.netInclPaise,
     })),
   );
+
+  // Draw down stock for each retail product sold (atomic + audited per line).
+  for (const { p, qty } of soldProducts) {
+    if (p.track_stock) {
+      await supabase.rpc("apply_stock_movement", {
+        p_product_id: p.id,
+        p_delta: -qty,
+        p_reason: "sale",
+        p_invoice_id: invoice!.id,
+      });
+    }
+  }
 
   await supabase.from("appointments").update({ status: "completed" }).eq("id", appt!.id);
 
