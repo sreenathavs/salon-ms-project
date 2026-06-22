@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { formatSlotTime } from "@/lib/booking/slots";
+import { loadPricingRules } from "@/lib/pricing/load";
+import { priceForSlot, adjustLabel } from "@/lib/pricing/dynamic";
 import { createBooking } from "./actions";
 
 function formatINR(paise: number) {
@@ -46,18 +48,23 @@ export default async function ConfirmPage({
   }
 
   let service:
-    | { id: string; name: string; price_paise: number; duration_min: number }
+    | { id: string; name: string; price_paise: number; duration_min: number; branch_id: string }
     | null = null;
   try {
     const { data } = await supabase
       .from("services")
-      .select("id, name, price_paise, duration_min")
+      .select("id, name, price_paise, duration_min, branch_id")
       .eq("id", params.serviceId)
       .single();
     service = data;
   } catch {
     service = null;
   }
+
+  // Dynamic pricing for the chosen slot — quote the price they'll actually pay.
+  const slotPrice = service
+    ? priceForSlot(service.price_paise, start, await loadPricingRules(supabase, service.branch_id))
+    : null;
 
   return (
     <main className="container">
@@ -81,12 +88,24 @@ export default async function ConfirmPage({
           {formatDay(start)}
         </div>
         <div className="muted">at {formatSlotTime(start)} (IST)</div>
-        {service && (
+        {service && slotPrice && (
           <div style={{ marginTop: 10, fontWeight: 600 }}>
-            {formatINR(service.price_paise)}{" "}
+            {slotPrice.deltaPaise !== 0 && (
+              <span className="muted" style={{ fontWeight: 400, fontSize: 14, textDecoration: "line-through", marginRight: 8 }}>
+                {formatINR(service.price_paise)}
+              </span>
+            )}
+            {formatINR(slotPrice.pricePaise)}{" "}
             <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>
               (incl. GST)
             </span>
+            {slotPrice.rule && slotPrice.deltaPaise !== 0 && (
+              <div className="muted" style={{ fontWeight: 400, fontSize: 12, marginTop: 4 }}>
+                {slotPrice.deltaPaise < 0
+                  ? `🏷️ ${slotPrice.rule.label} — ${adjustLabel(slotPrice.rule.adjustPct)} off-peak price for this slot`
+                  : `🔆 ${slotPrice.rule.label} — ${adjustLabel(slotPrice.rule.adjustPct)} for this time slot`}
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -453,3 +453,18 @@ select o.id, 'Monsoon glow offer', 'all',
   3, 3, 'sent', now() - interval '5 days'
 from organizations o
 where o.name = 'Glow & Co.';
+
+-- -----------------------------------------------------------------------------
+-- Phase 5: dynamic pricing — a weekend/evening peak surcharge and a weekday
+-- afternoon off-peak discount on the Banjara Hills branch, so the booking quote
+-- and checkout show adjusted prices. Weekday mask: bit0=Mon … bit6=Sun.
+--   Sat+Sun = bits 5,6 = 96; Mon–Fri = bits 0..4 = 31.
+-- -----------------------------------------------------------------------------
+insert into pricing_rules (organization_id, branch_id, label, weekday_mask, start_hour, end_hour, adjust_pct, priority)
+select b.organization_id, b.id, r.label, r.mask, r.sh, r.eh, r.pct, r.prio
+from branches b
+cross join (values
+  ('Weekend evening peak', 96, 17, 21,  15, 10),
+  ('Weekday afternoon lull', 31, 12, 16, -20,  0)
+) as r(label, mask, sh, eh, pct, prio)
+where b.name = 'Glow & Co. — Banjara Hills';

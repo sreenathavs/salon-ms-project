@@ -208,6 +208,26 @@ pipeline runs end-to-end (rows show *Sent · stub*). Point any scheduler at
 `/api/notify/dispatch` (header `x-cron-secret` or `?key=`). The manual `wa.me`
 share links remain as the one-tap fallback.
 
+### Phase 5 — Dynamic pricing by demand/time
+
+A **rate-card layer over services**: peak / off-peak rules that move a service's
+GST-inclusive price for slots in a weekday × hour window.
+
+```
+/staff/pricing  (admin, per-branch) Define peak surcharges / off-peak discounts;
+                see what's active right now. Built to pair with the Demand forecast.
+```
+
+A rule carries a **weekday mask + hour window + percentage** (e.g. *Sat–Sun 5–9pm
++15%*, *Mon–Fri 12–4pm −20%*) and a priority for overlaps. The same pure engine
+([src/lib/pricing/dynamic.ts](src/lib/pricing/dynamic.ts)) runs at **both** the public
+booking quote ([/book/.../confirm](src/app/book/[serviceId]/confirm/page.tsx)) and at
+**checkout**, so the customer is billed exactly what they were quoted for that slot.
+Adjusting the *inclusive* price keeps GST correct — the tax is still backed out
+downstream. Products and prepaid/package sessions are never surcharged. Rules are a
+**public rate card** (read-anyone, admin-write) in `pricing_rules` (migration 0023);
+no price is stored on the appointment, so the rate card stays the single source of truth.
+
 ### Phase 5 — Demand forecasting & smart scheduling
 
 The other half of the "AI" promise, again with **no LLM and no external service** —
@@ -661,7 +681,7 @@ src/
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
                       #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages,
                       #   suppliers, purchase-orders, memberships, chain, franchise, catalog,
-                      #   settlement, share, analytics, rebook, forecast, marketing
+                      #   settlement, share, analytics, rebook, forecast, pricing, marketing
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -699,6 +719,9 @@ src/
   lib/predict/
     rebook.ts         # pure per-customer cadence → predicted-due + churn tier (no LLM)
     demand.ts         # pure weekday×hour demand grid, 7-day forecast, staffing pressure
+  lib/pricing/
+    dynamic.ts        # pure peak/off-peak rule matching + GST-inclusive price adjust
+    load.ts           # thin loader: active pricing_rules → engine shape (keeps engine pure)
   lib/marketing/
     segments.ts       # pure segments (lapsed/active/birthday) + message templating
     run.ts            # lifecycle automations runner (birthday/win-back/festival)
@@ -752,6 +775,7 @@ supabase/
     0020_marketing.sql          # Phase 4: campaigns, lifecycle automations, dedupe log
     0021_master_catalog.sql     # Phase 4: HQ master services + push-to-branches (linked)
     0022_network_settlement.sql # Phase 4: cross-branch gift-card settlement statements
+    0023_dynamic_pricing.sql    # Phase 5: peak/off-peak pricing_rules (public rate card)
 ```
 
 ## Multi-tenancy model

@@ -6,6 +6,8 @@ import { computeInvoice, formatINR } from "@/lib/billing/gst";
 import { upiIntentUrl } from "@/lib/billing/upi";
 import { isUsable, sessionsLeft, type PackageState } from "@/lib/packages/engine";
 import { bestActiveMembership, benefitLabel, type MembershipState } from "@/lib/memberships/engine";
+import { loadPricingRules } from "@/lib/pricing/load";
+import { priceForSlot, adjustLabel } from "@/lib/pricing/dynamic";
 import { issueInvoice } from "./actions";
 
 export default async function CheckoutPage({
@@ -30,7 +32,7 @@ export default async function CheckoutPage({
 
   const { data: apptRaw } = await supabase
     .from("appointments")
-    .select("id, branch_id, service_id, status, stylist_id, customer_id, customers(name, phone)")
+    .select("id, branch_id, service_id, status, stylist_id, customer_id, starts_at, customers(name, phone)")
     .eq("id", params.appointmentId)
     .maybeSingle();
   if (!apptRaw) notFound();
@@ -39,6 +41,7 @@ export default async function CheckoutPage({
     service_id: string;
     stylist_id: string | null;
     customer_id: string;
+    starts_at: string;
     customers: { name: string | null; phone: string } | null;
   };
 
@@ -109,12 +112,16 @@ export default async function CheckoutPage({
 
   const customer = appt.customers;
 
+  // Dynamic pricing preview for this slot (peak/off-peak); matches the action.
+  const pricingRules = await loadPricingRules(supabase, appt.branch_id);
+  const slotPrice = priceForSlot(service.price_paise, appt.starts_at, pricingRules);
+
   const { lines, totals } = computeInvoice([
     {
       description: service.name,
       hsnSac: service.hsn_sac,
       qty: 1,
-      unitInclPaise: service.price_paise,
+      unitInclPaise: slotPrice.pricePaise,
       gstRatePct: Number(service.gst_rate),
     },
   ]);
@@ -145,6 +152,18 @@ export default async function CheckoutPage({
           <strong style={{ fontSize: 14 }}>⭐ Member · {membership.name}</strong>
           <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
             {benefitLabel(membership)} — applied automatically on this bill.
+          </div>
+        </div>
+      )}
+
+      {slotPrice.rule && (
+        <div className="card" style={{ margin: "0 0 12px", background: "#fff7ed", borderColor: "#fed7aa" }}>
+          <strong style={{ fontSize: 14 }}>
+            {slotPrice.deltaPaise >= 0 ? "🔆" : "🏷️"} {slotPrice.rule.label} · {adjustLabel(slotPrice.rule.adjustPct)}
+          </strong>
+          <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
+            {service.name} {slotPrice.deltaPaise >= 0 ? "raised" : "lowered"} for this time slot:{" "}
+            {formatINR(service.price_paise)} → <strong>{formatINR(slotPrice.pricePaise)}</strong>.
           </div>
         </div>
       )}

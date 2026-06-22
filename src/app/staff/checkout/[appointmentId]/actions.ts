@@ -15,6 +15,8 @@ import { resolveMembershipDiscount } from "@/lib/memberships/apply";
 import { createPaymentLinks } from "@/lib/payments/createLinks";
 import { clampWays } from "@/lib/payments/links";
 import { isUsable, statusAfterConsume } from "@/lib/packages/engine";
+import { loadPricingRules } from "@/lib/pricing/load";
+import { priceForSlot } from "@/lib/pricing/dynamic";
 
 const METHODS = ["upi", "cash", "card"];
 
@@ -80,7 +82,7 @@ export async function issueInvoice(formData: FormData): Promise<void> {
 
   const { data: appt } = await supabase
     .from("appointments")
-    .select("id, organization_id, branch_id, customer_id, service_id, stylist_id")
+    .select("id, organization_id, branch_id, customer_id, service_id, stylist_id, starts_at")
     .eq("id", appointmentId)
     .single();
   if (!appt) redirect("/staff/calendar?error=" + encodeURIComponent("Appointment not found."));
@@ -139,12 +141,19 @@ export async function issueInvoice(formData: FormData): Promise<void> {
     }
   }
 
+  // Dynamic pricing: adjust the service's GST-inclusive rate for this slot's
+  // weekday/hour (peak up, off-peak down). Computed at the booked slot time so it
+  // matches the quote the customer saw. Packages bill the service at ₹0 (untouched).
+  const pricingRules = await loadPricingRules(supabase, appt!.branch_id);
+  const slotPrice = priceForSlot(service!.price_paise, appt!.starts_at, pricingRules);
+  const serviceUnitPaise = packageApplied ? 0 : slotPrice.pricePaise;
+
   const items = [
     {
       description: packageApplied ? `${service!.name} (package)` : service!.name,
       hsnSac: service!.hsn_sac,
       qty: 1,
-      unitInclPaise: packageApplied ? 0 : service!.price_paise,
+      unitInclPaise: serviceUnitPaise,
       gstRatePct: Number(service!.gst_rate),
       serviceId: service!.id,
     },

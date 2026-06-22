@@ -87,6 +87,9 @@ export default async function StaffHome() {
           <Tile href="/staff/forecast" title="Demand forecast" desc="Busy/quiet times & staffing guide" />
         )}
         {ctx.isAdmin && (
+          <Tile href="/staff/pricing" title="Dynamic pricing" desc="Peak & off-peak rate rules" />
+        )}
+        {ctx.isAdmin && (
           <Tile href="/staff/chain" title="Chain overview" desc="Network totals, per-branch & add a branch" />
         )}
         {ctx.isAdmin && (
