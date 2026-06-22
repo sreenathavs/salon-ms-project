@@ -208,6 +208,25 @@ pipeline runs end-to-end (rows show *Sent · stub*). Point any scheduler at
 `/api/notify/dispatch` (header `x-cron-secret` or `?key=`). The manual `wa.me`
 share links remain as the one-tap fallback.
 
+### Phase 5 — Smart re-booking & churn-prediction nudges
+
+Differentiation that needs **no LLM and no external service** — a client's own
+visit history is the model:
+
+```
+/staff/rebook  (admin, per-branch) Each customer's booking cadence → who's due
+               back now, who's overdue, who's drifting — with a one-tap WhatsApp nudge.
+```
+
+For every customer the engine learns the **average interval** between completed
+visits and their **regularity** (consistency of spacing), predicts the **next due
+date**, and buckets them: *due now / overdue / at risk* (missed a full cycle). The
+nudge window **scales with each client's own cadence**, so a fortnightly regular and
+a quarterly one are each reached at the right moment. The nudge message pre-fills
+their **usual service**. All maths is pure and deterministic in
+[src/lib/predict/rebook.ts](src/lib/predict/rebook.ts); the page reuses the existing
+`wa.me` seam, and once a BSP is connected these can fire automatically from Marketing.
+
 ### Phase 4 — Multi-branch / chain overview
 
 Run a network from one screen — consolidated totals plus a per-branch breakdown,
@@ -622,7 +641,7 @@ src/
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
                       #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages,
                       #   suppliers, purchase-orders, memberships, chain, franchise, catalog,
-                      #   settlement, share, analytics, marketing
+                      #   settlement, share, analytics, rebook, marketing
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -657,6 +676,8 @@ src/
     embed.ts          # pure booking links, embeddable button, social copy
   lib/analytics/
     cohorts.ts        # pure cohort matrix + retention summary (new/returning/lapsed)
+  lib/predict/
+    rebook.ts         # pure per-customer cadence → predicted-due + churn tier (no LLM)
   lib/marketing/
     segments.ts       # pure segments (lapsed/active/birthday) + message templating
     run.ts            # lifecycle automations runner (birthday/win-back/festival)

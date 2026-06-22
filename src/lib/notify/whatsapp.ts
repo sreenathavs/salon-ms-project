@@ -70,6 +70,24 @@ export function reviewRequestText(opts: {
   );
 }
 
+/** Win-back / re-book nudge for a customer who's due (or overdue) a visit. */
+export function rebookNudgeText(opts: {
+  salonName: string;
+  serviceName?: string | null;
+  customerName?: string | null;
+  overdue?: boolean;
+}): string {
+  const hi = opts.customerName ? `Hi ${opts.customerName}, ` : "";
+  const svc = opts.serviceName ? `your ${opts.serviceName}` : "your next appointment";
+  const opener = opts.overdue
+    ? `it's been a while since ${svc} at ${opts.salonName} — we miss you! 💜`
+    : `${svc} at ${opts.salonName} is about due ✨`;
+  return (
+    `${hi}${opener}\n` +
+    `Want us to hold your usual slot? Reply here and we'll book you in.`
+  );
+}
+
 /** Bill / invoice message. */
 export function invoiceText(opts: {
   salonName: string;
