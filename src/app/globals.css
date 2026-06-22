@@ -1,21 +1,74 @@
+/* =============================================================================
+   SalonMS — design system
+   Editorial boutique-salon feel: warm cream canvas, Fraunces display serif over
+   Plus Jakarta Sans, layered soft shadows, a violet→fuchsia signature gradient.
+   Every page inherits this through .container / .btn / .card / .muted, so the
+   look stays consistent across all routes.
+   ============================================================================ */
+
 :root {
-  --bg: #ffffff;
-  --fg: #14101a;
-  --muted: #6b6577;
+  /* Warm, crafted neutrals — not stark white. */
+  --bg: #faf6f1;
+  --surface: #ffffff;
+  --card: #ffffff;
+  --fg: #1f1826;
+  --muted: #786f82;
+  --border: #ece4dc;
+  --border-strong: #ddd2c8;
+
+  /* Signature brand: violet → fuchsia → pink. */
   --accent: #7c3aed;
-  --card: #f7f5fb;
-  --border: #ece8f3;
-  --radius: 14px;
+  --accent-strong: #6d28d9;
+  --accent-2: #db2777;
+  --accent-ink: #4c1d95;
+  --grad: linear-gradient(135deg, #7c3aed 0%, #a21caf 55%, #db2777 100%);
+  --grad-soft: linear-gradient(135deg, rgba(124, 58, 237, 0.12), rgba(219, 39, 119, 0.12));
+
+  /* Semantic tones. */
+  --good: #15803d;
+  --good-bg: #e7f6ec;
+  --warn: #b45309;
+  --warn-bg: #fdf0dc;
+  --bad: #be123c;
+  --bad-bg: #fce8ec;
+
+  --radius: 16px;
+  --radius-lg: 24px;
+  --radius-sm: 11px;
+  --ring: 0 0 0 3px rgba(124, 58, 237, 0.28);
+
+  --shadow-sm: 0 1px 2px rgba(31, 24, 38, 0.06), 0 1px 1px rgba(31, 24, 38, 0.04);
+  --shadow: 0 10px 30px -16px rgba(31, 24, 38, 0.28), 0 2px 6px -2px rgba(31, 24, 38, 0.08);
+  --shadow-lg: 0 30px 60px -28px rgba(124, 58, 237, 0.45), 0 8px 20px -12px rgba(31, 24, 38, 0.18);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0e0b14;
-    --fg: #f3f0fa;
-    --muted: #a39db3;
+    --bg: #0d0a12;
+    --surface: #171120;
+    --card: #171120;
+    --fg: #f4f0fa;
+    --muted: #a89fb6;
+    --border: #271f33;
+    --border-strong: #352b44;
+
     --accent: #a78bfa;
-    --card: #17131f;
-    --border: #2a2436;
+    --accent-strong: #c4b5fd;
+    --accent-2: #f472b6;
+    --accent-ink: #ddd6fe;
+    --grad: linear-gradient(135deg, #8b5cf6 0%, #c026d3 55%, #f472b6 100%);
+    --grad-soft: linear-gradient(135deg, rgba(167, 139, 250, 0.16), rgba(244, 114, 182, 0.16));
+
+    --good: #4ade80;
+    --good-bg: #11271a;
+    --warn: #fbbf24;
+    --warn-bg: #2a1f0c;
+    --bad: #fb7185;
+    --bad-bg: #2a1018;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+    --shadow: 0 16px 40px -20px rgba(0, 0, 0, 0.7);
+    --shadow-lg: 0 34px 70px -30px rgba(167, 139, 250, 0.4), 0 10px 24px -14px rgba(0, 0, 0, 0.6);
   }
 }
 
@@ -26,43 +79,247 @@ html, body {
   padding: 0;
   background: var(--bg);
   color: var(--fg);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-/* Mobile-first, thumb-friendly container */
+/* Soft, alive backdrop — kills the flat-white blandness without shouting. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38rem 38rem at 100% -10%, rgba(219, 39, 119, 0.10), transparent 60%),
+    radial-gradient(40rem 40rem at -10% 0%, rgba(124, 58, 237, 0.12), transparent 55%);
+}
+
+/* ---- Typography ---------------------------------------------------------- */
+h1, h2, h3 {
+  font-family: var(--font-display), Georgia, "Times New Roman", serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+  margin: 0 0 0.4em;
+  color: var(--fg);
+}
+h1 { font-size: clamp(28px, 7vw, 38px); }
+h2 { font-size: clamp(21px, 5vw, 25px); }
+h3 { font-size: 18px; letter-spacing: -0.01em; }
+
+p { margin: 0 0 1em; }
+
+a { color: var(--accent-strong); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+strong { font-weight: 700; }
+small { font-size: 12.5px; }
+
+/* ---- Global brand bar ---------------------------------------------------- */
+.app-bar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+.app-bar__inner {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.brand { display: inline-flex; align-items: center; gap: 9px; color: var(--fg); }
+.brand:hover { text-decoration: none; }
+.brand__dot {
+  width: 22px; height: 22px; border-radius: 8px;
+  background: var(--grad);
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transform: rotate(-8deg);
+}
+.brand__name { font-family: var(--font-display), serif; font-weight: 600; font-size: 19px; letter-spacing: -0.02em; }
+.brand__accent {
+  background: var(--grad);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.brand__cta {
+  font-size: 14px; font-weight: 700; color: var(--accent-strong);
+  padding: 7px 15px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--grad-soft);
+}
+.brand__cta:hover { text-decoration: none; border-color: var(--accent); }
+
+/* ---- Layout -------------------------------------------------------------- */
 .container {
   max-width: 480px;
   margin: 0 auto;
-  padding: 24px 18px calc(24px + env(safe-area-inset-bottom));
+  padding: 26px 18px calc(40px + env(safe-area-inset-bottom));
+  animation: rise 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
 }
 
+/* ---- Buttons ------------------------------------------------------------- */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   width: 100%;
-  min-height: 52px;
+  min-height: 54px;
+  padding: 0 22px;
   border: none;
   border-radius: var(--radius);
-  background: var(--accent);
+  background: var(--grad);
+  background-size: 140% 140%;
   color: #fff;
-  font-size: 17px;
-  font-weight: 600;
+  font-family: inherit;
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
   cursor: pointer;
+  text-decoration: none;
+  box-shadow: var(--shadow-lg);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background-position 0.4s ease;
 }
+.btn:hover {
+  text-decoration: none;
+  transform: translateY(-2px);
+  background-position: 100% 0;
+  box-shadow: 0 36px 68px -26px rgba(124, 58, 237, 0.55), 0 10px 24px -12px rgba(31, 24, 38, 0.22);
+}
+.btn:active { transform: translateY(0) scale(0.99); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; box-shadow: var(--shadow); }
 
+/* Secondary / ghost buttons share the .btn box but read quieter. */
+.btn-secondary {
+  background: var(--surface);
+  color: var(--accent-strong);
+  border: 1.5px solid var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+.btn-secondary:hover {
+  border-color: var(--accent);
+  background: var(--grad-soft);
+  box-shadow: var(--shadow);
+}
+.btn-ghost {
+  background: transparent;
+  color: var(--fg);
+  box-shadow: none;
+  min-height: 44px;
+  font-weight: 600;
+}
+.btn-ghost:hover { background: var(--grad-soft); box-shadow: none; }
+
+/* ---- Cards & surfaces ---------------------------------------------------- */
 .card {
   background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 16px;
-  margin: 12px 0;
+  padding: 18px;
+  margin: 14px 0;
+  box-shadow: var(--shadow-sm);
+}
+/* Make linked/tappable cards feel interactive. */
+a.card, button.card, .card-tap {
+  display: block;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+a.card:hover, button.card:hover, .card-tap:hover {
+  text-decoration: none;
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow);
+}
+.card-feature {
+  background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    var(--grad) border-box;
+  border: 1.5px solid transparent;
+  box-shadow: var(--shadow);
 }
 
+/* ---- Inline helpers ------------------------------------------------------ */
 .muted { color: var(--muted); }
+.eyebrow {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+}
+.gradient-text {
+  background: var(--grad);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
 
-/* Star rating widget (CSS-only; no client JS). Inputs are in reverse order so
-   `:checked ~ label` / hover fills the star and everything to its left. */
+/* Pills / badges for statuses, counts, tags. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1;
+  background: var(--grad-soft);
+  color: var(--accent-strong);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.pill-good { background: var(--good-bg); color: var(--good); border-color: color-mix(in srgb, var(--good) 28%, transparent); }
+.pill-warn { background: var(--warn-bg); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.pill-bad  { background: var(--bad-bg);  color: var(--bad);  border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
+
+/* ---- Form controls ------------------------------------------------------- */
+input, select, textarea {
+  font-family: inherit;
+  font-size: 16px;
+  color: var(--fg);
+}
+input:not([type="checkbox"]):not([type="radio"]):not(.bare),
+select,
+textarea {
+  min-height: 48px;
+  padding: 11px 14px;
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+/* Text fields want the full width; selects often sit inline in filter rows. */
+input:not([type="checkbox"]):not([type="radio"]):not(.bare),
+textarea { width: 100%; }
+textarea { min-height: 96px; resize: vertical; }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: var(--ring); }
+input::placeholder, textarea::placeholder { color: color-mix(in srgb, var(--muted) 85%, transparent); }
+label { font-weight: 600; font-size: 14px; }
+
+/* The login/booking cards wrap inputs in a .card — keep those inputs seamless. */
+.card > input.bare, .card input[style] { background: transparent; }
+
+hr { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
+
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+
+::selection { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+
+/* ---- Star rating (CSS-only; reversed so :checked ~ label fills leftward) -- */
 .star-rating {
   display: inline-flex;
   flex-direction: row-reverse;
@@ -71,22 +328,24 @@ html, body {
   line-height: 1;
 }
 .star-rating input { position: absolute; opacity: 0; width: 0; height: 0; }
-.star-rating label {
-  cursor: pointer;
-  padding: 2px 3px;
-  color: var(--border);
-}
-.star-rating label::before { content: "\2605"; } /* ★ */
+.star-rating label { cursor: pointer; padding: 2px 3px; color: var(--border-strong); transition: color 0.12s ease, transform 0.12s ease; }
+.star-rating label::before { content: "\2605"; }
+.star-rating label:hover { transform: scale(1.12); }
 .star-rating label:hover,
 .star-rating label:hover ~ label,
 .star-rating input:checked ~ label { color: #f59e0b; }
 .star-rating input:focus-visible + label { outline: 2px solid var(--accent); border-radius: 4px; }
 
-/* Print: invoices should render clean on white, hiding nav/actions. */
+/* ---- Print: clean invoices, hide chrome -------------------------------- */
 @media print {
   .no-print { display: none !important; }
   html, body { background: #fff; color: #000; }
-  .container { max-width: 100%; padding: 0; }
-  .card { background: #fff; border: 1px solid #ccc; }
+  body::before { display: none; }
+  .container { max-width: 100%; padding: 0; animation: none; }
+  .card { background: #fff; border: 1px solid #ccc; box-shadow: none; }
   .muted { color: #444; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, .container, .btn { animation: none !important; transition: none !important; }
 }
