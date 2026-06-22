@@ -84,6 +84,9 @@ export default async function StaffHome() {
           <Tile href="/staff/rebook" title="Smart re-book" desc="Who's due back — predictive nudges" />
         )}
         {ctx.isAdmin && (
+          <Tile href="/staff/forecast" title="Demand forecast" desc="Busy/quiet times & staffing guide" />
+        )}
+        {ctx.isAdmin && (
           <Tile href="/staff/chain" title="Chain overview" desc="Network totals, per-branch & add a branch" />
         )}
         {ctx.isAdmin && (

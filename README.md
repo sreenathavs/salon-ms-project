@@ -208,6 +208,26 @@ pipeline runs end-to-end (rows show *Sent · stub*). Point any scheduler at
 `/api/notify/dispatch` (header `x-cron-secret` or `?key=`). The manual `wa.me`
 share links remain as the one-tap fallback.
 
+### Phase 5 — Demand forecasting & smart scheduling
+
+The other half of the "AI" promise, again with **no LLM and no external service** —
+the booking history *is* the model:
+
+```
+/staff/forecast  (admin, per-branch) Weekly demand rhythm → a 7-day booking
+                 forecast, a weekday × hour heatmap, staffing pressure, and quiet
+                 slots worth an off-peak offer.
+```
+
+From the last 12 weeks of (non-cancelled) appointments the engine builds a
+**weekday × hour demand grid**, forecasts the **next 7 days** from each weekday's
+average, finds the **peak hour per day**, and ranks the **busiest / quietest** open
+slots. A light **staffing-pressure** check compares the busiest hour's average demand
+to the active-stylist count and flags when the rush outstrips the roster; quiet slots
+link to Coupons / Marketing to pull demand in. All maths is pure and deterministic in
+[src/lib/predict/demand.ts](src/lib/predict/demand.ts) (IST weekday/hour bucketing,
+grid, day stats, forecast, ranking).
+
 ### Phase 5 — Smart re-booking & churn-prediction nudges
 
 Differentiation that needs **no LLM and no external service** — a client's own
@@ -641,7 +661,7 @@ src/
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
                       #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages,
                       #   suppliers, purchase-orders, memberships, chain, franchise, catalog,
-                      #   settlement, share, analytics, rebook, marketing
+                      #   settlement, share, analytics, rebook, forecast, marketing
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -678,6 +698,7 @@ src/
     cohorts.ts        # pure cohort matrix + retention summary (new/returning/lapsed)
   lib/predict/
     rebook.ts         # pure per-customer cadence → predicted-due + churn tier (no LLM)
+    demand.ts         # pure weekday×hour demand grid, 7-day forecast, staffing pressure
   lib/marketing/
     segments.ts       # pure segments (lapsed/active/birthday) + message templating
     run.ts            # lifecycle automations runner (birthday/win-back/festival)
