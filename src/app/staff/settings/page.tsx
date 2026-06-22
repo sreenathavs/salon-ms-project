@@ -49,6 +49,8 @@ type ServiceRow = {
   hsn_sac: string | null;
   duration_min: number;
   is_active: boolean;
+  master_service_id: string | null;
+  master_services: { price_locked: boolean } | { price_locked: boolean }[] | null;
 };
 
 type ProductRow = {
@@ -98,7 +100,7 @@ export default async function SettingsPage({
       supabase.from("branches").select("*").eq("id", selectedId).single(),
       supabase
         .from("services")
-        .select("id, name, category, price_paise, gst_rate, hsn_sac, duration_min, is_active")
+        .select("id, name, category, price_paise, gst_rate, hsn_sac, duration_min, is_active, master_service_id, master_services(price_locked)")
         .eq("branch_id", selectedId)
         .order("name"),
       supabase
@@ -214,17 +216,20 @@ export default async function SettingsPage({
       <h2 style={sectionStyle}>Services</h2>
       {svc.length === 0 && <p className="muted">No services yet — add your first below.</p>}
       <div style={{ display: "grid", gap: 8 }}>
-        {svc.map((s) => (
+        {svc.map((s) => {
+          const priceLocked = !!(Array.isArray(s.master_services) ? s.master_services[0]?.price_locked : s.master_services?.price_locked);
+          return (
           <details key={s.id} className="card" style={{ margin: 0 }}>
-            <summary style={{ cursor: "pointer", display: "flex", justifyContent: "space-between" }}>
+            <summary style={{ cursor: "pointer", display: "flex", justifyContent: "space-between", gap: 8 }}>
               <span style={{ fontWeight: 600, opacity: s.is_active ? 1 : 0.5 }}>
                 {s.name} {!s.is_active && <span className="muted">(hidden)</span>}
+                {s.master_service_id && <span title="From the HQ catalog" style={{ fontSize: 11, marginLeft: 6 }}>🔗</span>}
               </span>
-              <span className="muted">{formatINR(s.price_paise)} · {s.duration_min}m</span>
+              <span className="muted">{formatINR(s.price_paise)} · {s.duration_min}m{priceLocked && " · 🔒"}</span>
             </summary>
             <form action={upsertService} style={{ display: "grid", gap: 10, marginTop: 12 }}>
               <input type="hidden" name="serviceId" value={s.id} />
-              <ServiceFields service={s} orgId={orgId} branchId={selectedId} />
+              <ServiceFields service={s} orgId={orgId} branchId={selectedId} priceLocked={priceLocked} />
               <div style={{ display: "flex", gap: 8 }}>
                 <button className="btn" type="submit" style={{ flex: 1 }}>Save</button>
               </div>
@@ -237,7 +242,8 @@ export default async function SettingsPage({
               </button>
             </form>
           </details>
-        ))}
+          );
+        })}
       </div>
 
       <details className="card" style={{ marginTop: 8 }}>
@@ -411,10 +417,12 @@ function ServiceFields({
   service,
   orgId,
   branchId,
+  priceLocked,
 }: {
   service?: ServiceRow;
   orgId: string;
   branchId: string;
+  priceLocked?: boolean;
 }) {
   return (
     <>
@@ -427,14 +435,15 @@ function ServiceFields({
         <Field label="Category" style={{ flex: 1 }}>
           <input name="category" defaultValue={service?.category ?? ""} placeholder="Hair" style={inputStyle} />
         </Field>
-        <Field label="Price (₹, incl. GST)" style={{ flex: 1 }}>
+        <Field label="Price (₹, incl. GST)" hint={priceLocked ? "🔒 Locked by HQ catalog" : undefined} style={{ flex: 1 }}>
           <input
             name="price"
             type="number"
             min={0}
             step="1"
             defaultValue={service ? service.price_paise / 100 : ""}
-            style={inputStyle}
+            readOnly={priceLocked}
+            style={{ ...inputStyle, ...(priceLocked ? { opacity: 0.6, cursor: "not-allowed" } : {}) }}
           />
         </Field>
       </div>

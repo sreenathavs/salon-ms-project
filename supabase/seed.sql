@@ -359,6 +359,32 @@ cross join (values
 ) as s(name, category, price_paise, duration_min);
 
 -- -----------------------------------------------------------------------------
+-- Phase 4: HQ master catalog — define brand-wide services once and link both
+-- branches' existing rows back to them, so a push from /staff/catalog keeps the
+-- network in sync. Two services have a locked price (enforced brand-wide); the
+-- rest stay locally adjustable.
+-- -----------------------------------------------------------------------------
+insert into master_services (organization_id, name, category, price_paise, gst_rate, hsn_sac, duration_min, price_locked)
+select o.id, m.name, m.category, m.price_paise, 18.00, '999721', m.duration_min, m.locked
+from organizations o
+cross join (values
+  ('Signature Haircut & Style', 'Hair',     80000,  45, false),
+  ('Global Hair Colour',        'Hair',     350000, 120, true),
+  ('Express Glow Facial',       'Skin',     150000, 60,  false),
+  ('Classic Mani + Pedi',       'Nails',    120000, 75,  false),
+  ('Beard Sculpt & Trim',       'Grooming', 40000,  30,  true)
+) as m(name, category, price_paise, duration_min, locked)
+where o.name = 'Glow & Co.';
+
+-- Link every matching branch service to its master template.
+update services s
+  set master_service_id = ms.id
+from master_services ms
+where ms.organization_id = s.organization_id
+  and ms.name = s.name
+  and s.master_service_id is null;
+
+-- -----------------------------------------------------------------------------
 -- Phase 4: make the second branch a FRANCHISE (6% royalty + ₹10,000 brand fee)
 -- and seed last month's collected statement so the royalties view has data. The
 -- basis is illustrative net sales of ₹2,00,000; HQ regenerates from live bills.

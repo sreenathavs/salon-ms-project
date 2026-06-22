@@ -88,7 +88,27 @@ export async function upsertService(formData: FormData): Promise<void> {
   const supabase = createClient();
   const id = String(formData.get("serviceId") ?? "");
   if (id) {
-    await supabase.from("services").update(row).eq("id", id);
+    // Respect HQ master-catalog guardrails for linked services: a locked price is
+    // HQ-controlled (ignore the branch's edit); an unlocked price that diverges
+    // from the master is flagged as a local override so future pushes preserve it.
+    const { data: existing } = await supabase
+      .from("services")
+      .select("master_service_id, master_services(price_locked, price_paise)")
+      .eq("id", id)
+      .maybeSingle();
+    const master = (existing?.master_services ?? null) as
+      | { price_locked: boolean; price_paise: number }
+      | null;
+
+    const update: Record<string, unknown> = { ...row };
+    if (master) {
+      if (master.price_locked) {
+        delete update.price_paise; // price is set by HQ
+      } else {
+        update.price_overridden = row.price_paise !== master.price_paise;
+      }
+    }
+    await supabase.from("services").update(update).eq("id", id);
   } else {
     await supabase.from("services").insert(row);
   }

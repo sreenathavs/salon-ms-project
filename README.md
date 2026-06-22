@@ -263,6 +263,25 @@ same paid-invoice basis as chain reporting. **HQ** is an org-wide owner
 (`branch_id null`); terms/generate/collect are gated to HQ, while a branch-scoped
 franchisee sees only their own statements (RLS).
 
+### Phase 4 — HQ master catalog & push-to-branches
+
+HQ defines the brand's service menu once and pushes it across every branch,
+keeping names, categories, GST and durations consistent — with a price guardrail:
+
+```
+/staff/catalog   HQ: maintain master services + push to selected (or all) branches.
+                 Brand fields always sync; price locks/overrides are enforced.
+```
+
+Each branch keeps its own `services` row (bookings, invoices and RLS unchanged) but
+linked back to a `master_services` template via `master_service_id`. A **push**
+forces the brand fields and either adopts the master price (new or HQ-**locked**) or
+preserves a branch's **local override** (`price_overridden`, set when a branch edits
+an unlocked price in Settings). Locked prices are read-only at the branch and reclaim
+the price on the next push. Decision logic is pure in
+[src/lib/catalog/engine.ts](src/lib/catalog/engine.ts); the catalog is org-scoped and
+management is gated to **HQ** (an org-wide owner/manager, `branch_id null`).
+
 ### Phase 4 — Marketing campaigns & lifecycle automations
 
 Reaches customers through the same outbox + BSP seam as reminders:
@@ -526,7 +545,7 @@ src/
     pay/              # Phase 3 public pay-by-link page (/pay/[token]) — no login
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
                       #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages,
-                      #   suppliers, purchase-orders, memberships, chain, franchise, marketing
+                      #   suppliers, purchase-orders, memberships, chain, franchise, catalog, marketing
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -552,6 +571,8 @@ src/
     chain.ts          # pure cross-branch rollup: per-branch summary + network totals
   lib/franchise/
     engine.ts         # pure royalty/brand-fee math: royalty, fee breakdown, outstanding
+  lib/catalog/
+    engine.ts         # pure master-catalog push: brand fields, price lock/override
   lib/marketing/
     segments.ts       # pure segments (lapsed/active/birthday) + message templating
     run.ts            # lifecycle automations runner (birthday/win-back/festival)
@@ -603,6 +624,7 @@ supabase/
     0018_chain.sql              # Phase 4: branch_insert policy (owner adds branches)
     0019_franchise_royalty.sql  # Phase 4: franchise terms on branches + royalty statements
     0020_marketing.sql          # Phase 4: campaigns, lifecycle automations, dedupe log
+    0021_master_catalog.sql     # Phase 4: HQ master services + push-to-branches (linked)
 ```
 
 ## Multi-tenancy model
