@@ -263,6 +263,24 @@ same paid-invoice basis as chain reporting. **HQ** is an org-wide owner
 (`branch_id null`); terms/generate/collect are gated to HQ, while a branch-scoped
 franchisee sees only their own statements (RLS).
 
+### Phase 4 — Social embeds (the “Book” button everywhere)
+
+Turns the existing public `/book` flow into something a salon can drop into every
+channel clients find them on:
+
+```
+/staff/share   copyable brand + per-branch booking links, a self-styled HTML "Book"
+               button to embed, ready-to-paste bio/Google copy, WhatsApp share.
+```
+
+Per-branch links deep-link past the location step (`/book?branch=<id>`). The embed
+is a self-contained inline-styled `<a>` (renders identically in a website,
+Linktree, or email); the same link drops into a Google Business Profile as the
+appointment URL. Copy/link builders are pure in
+[src/lib/share/embed.ts](src/lib/share/embed.ts). Links use the request host by
+default, or a pinned **`NEXT_PUBLIC_SITE_URL`** for a custom domain — no new public
+surface, just packaging.
+
 ### Phase 4 — Network-wide loyalty & gift-card settlement
 
 Gift cards and loyalty are already **org-scoped** — a card sells at one branch and
@@ -568,7 +586,7 @@ src/
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
                       #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages,
                       #   suppliers, purchase-orders, memberships, chain, franchise, catalog,
-                      #   settlement, marketing
+                      #   settlement, share, marketing
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -598,6 +616,8 @@ src/
     engine.ts         # pure master-catalog push: brand fields, price lock/override
   lib/settlement/
     engine.ts         # pure cross-branch netting + loyalty liability estimate
+  lib/share/
+    embed.ts          # pure booking links, embeddable button, social copy
   lib/marketing/
     segments.ts       # pure segments (lapsed/active/birthday) + message templating
     run.ts            # lifecycle automations runner (birthday/win-back/festival)
