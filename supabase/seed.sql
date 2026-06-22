@@ -412,6 +412,25 @@ where b.name = 'Glow & Co. — Jubilee Hills'
 on conflict (branch_id, period_month) do nothing;
 
 -- -----------------------------------------------------------------------------
+-- Phase 4: network settlement — an illustrative cross-branch gift-card balance for
+-- last month (a card sold at Banjara Hills was redeemed at Jubilee Hills, so HQ
+-- shows Banjara owing Jubilee). HQ regenerates from live redemptions.
+-- -----------------------------------------------------------------------------
+insert into gift_card_settlements (
+  organization_id, period_month, issuing_branch_id, redeeming_branch_id, amount_paise, status
+)
+select
+  iss.organization_id,
+  to_char((now() at time zone 'Asia/Kolkata') - interval '1 month', 'YYYY-MM'),
+  iss.id, red.id, 250000, 'open'           -- ₹2,500 redeemed cross-branch
+from branches iss
+join branches red
+  on red.organization_id = iss.organization_id
+  and red.name = 'Glow & Co. — Jubilee Hills'
+where iss.name = 'Glow & Co. — Banjara Hills'
+on conflict (organization_id, period_month, issuing_branch_id, redeeming_branch_id) do nothing;
+
+-- -----------------------------------------------------------------------------
 -- Phase 4: marketing — a couple of birthdays on file, an enabled birthday +
 -- win-back automation, and one past campaign, so the marketing view has data.
 -- -----------------------------------------------------------------------------

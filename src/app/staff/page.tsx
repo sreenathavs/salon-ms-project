@@ -81,6 +81,9 @@ export default async function StaffHome() {
           <Tile href="/staff/catalog" title="Master catalog" desc="Brand-wide services, pushed to branches" />
         )}
         {ctx.isAdmin && (
+          <Tile href="/staff/settlement" title="Network settlement" desc="Cross-branch gift cards & loyalty liability" />
+        )}
+        {ctx.isAdmin && (
           <Tile href="/staff/franchise" title="Franchise royalties" desc="Royalty & brand-fee statements" />
         )}
         {ctx.isAdmin && (

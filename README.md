@@ -263,6 +263,28 @@ same paid-invoice basis as chain reporting. **HQ** is an org-wide owner
 (`branch_id null`); terms/generate/collect are gated to HQ, while a branch-scoped
 franchisee sees only their own statements (RLS).
 
+### Phase 4 — Network-wide loyalty & gift-card settlement
+
+Gift cards and loyalty are already **org-scoped** — a card sells at one branch and
+redeems at any other, points accrue brand-wide. The chain piece is **inter-branch
+settlement**: when a card sold (cash banked) at branch A is honoured at branch B, A
+owes B. Pure reconciliation — nothing changes at checkout:
+
+```
+/staff/settlement   HQ: generate a month's cross-branch gift-card balances, see each
+                    branch's net position, mark pairs settled; loyalty liability snapshot.
+```
+
+A redemption is a negative `gift_card_txns` row carrying the invoice (→ redeeming
+branch); the card carries the issuing branch. Generating a month nets these into
+directed pairs (issuer owes redeemer) snapshotted in `gift_card_settlements`, plus a
+per-branch **net position**. Settlement math is pure in
+[src/lib/settlement/engine.ts](src/lib/settlement/engine.ts). The page also shows the
+network **loyalty liability** — total outstanding points, an estimated ₹ value
+(derived from active cash rewards), and where points accrued this month for cost
+allocation. RLS: a branch sees settlements it's party to; **HQ** (org-wide) sees all
+and runs generation/settlement.
+
 ### Phase 4 — HQ master catalog & push-to-branches
 
 HQ defines the brand's service menu once and pushes it across every branch,
@@ -545,7 +567,8 @@ src/
     pay/              # Phase 3 public pay-by-link page (/pay/[token]) — no login
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
                       #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages,
-                      #   suppliers, purchase-orders, memberships, chain, franchise, catalog, marketing
+                      #   suppliers, purchase-orders, memberships, chain, franchise, catalog,
+                      #   settlement, marketing
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -573,6 +596,8 @@ src/
     engine.ts         # pure royalty/brand-fee math: royalty, fee breakdown, outstanding
   lib/catalog/
     engine.ts         # pure master-catalog push: brand fields, price lock/override
+  lib/settlement/
+    engine.ts         # pure cross-branch netting + loyalty liability estimate
   lib/marketing/
     segments.ts       # pure segments (lapsed/active/birthday) + message templating
     run.ts            # lifecycle automations runner (birthday/win-back/festival)
@@ -625,6 +650,7 @@ supabase/
     0019_franchise_royalty.sql  # Phase 4: franchise terms on branches + royalty statements
     0020_marketing.sql          # Phase 4: campaigns, lifecycle automations, dedupe log
     0021_master_catalog.sql     # Phase 4: HQ master services + push-to-branches (linked)
+    0022_network_settlement.sql # Phase 4: cross-branch gift-card settlement statements
 ```
 
 ## Multi-tenancy model
