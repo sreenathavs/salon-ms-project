@@ -45,6 +45,7 @@ Copy-Item .env.example .env.local
 #       supabase/migrations/0012_gift_cards.sql
 #       supabase/migrations/0013_coupons.sql
 #       supabase/migrations/0014_packages.sql
+#       supabase/migrations/0015_purchase_orders.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -323,6 +324,26 @@ redemption decrements the balance and logs a `package_redemptions` row; pure
 helpers (sessions left, usable, status) live in
 [src/lib/packages/engine.ts](src/lib/packages/engine.ts).
 
+### Phase 3 — Suppliers & purchase orders
+
+Run procurement on top of the existing stock ledger — keep a vendor directory,
+raise POs, receive deliveries into stock and track what you owe:
+
+```
+/staff/suppliers             admin: vendor directory (contact, GSTIN, net-N payment terms)
+/staff/purchase-orders       admin: payables total + low-stock hint; raise a PO (product qty × landed cost)
+/staff/purchase-orders/[id]  receive a delivery (full/partial), record supplier payments, cancel
+```
+
+Receiving reuses the same `apply_stock_movement()` RPC as ad-hoc receipts (reason
+`purchase`), so every delivery lands in one auditable ledger and refreshes each
+product's last cost. Line unit costs are **GST-inclusive** (landed); tax is backed
+out for the **input-tax-credit** view. PO numbers come from an atomic, authorised
+`next_po_seq()` per branch (`PREFIX-PO/FY/0001`). Status rolls
+ordered → part-received → received from the receipts; pure helpers (outstanding,
+receipt status, totals, payable) live in
+[src/lib/purchasing/engine.ts](src/lib/purchasing/engine.ts).
+
 ### Phase 1 (finished) — front desk: admin, calendar, POS & GST invoices
 
 The staff/owner side now exists end-to-end under `/staff` (all RLS-scoped — staff
@@ -378,7 +399,8 @@ src/
     stylists/         # Phase 2 stylist profiles + "book the look" + reviews
     review/           # Phase 2 customer review flow (rate a completed visit)
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
-                      #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages
+                      #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages,
+                      #   suppliers, purchase-orders
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -403,6 +425,8 @@ src/
     gst.ts            # pure GST aggregations (rate/HSN summary, register) + CSV builder
   lib/packages/
     engine.ts         # pure prepaid-package helpers: sessions left, usable, status
+  lib/purchasing/
+    engine.ts         # pure PO helpers: outstanding, receipt status, totals, payable
   lib/payments/
     provider.ts       # provider-agnostic PaymentProvider interface
     stub.ts           # sandbox adapter (settles inline, no real charge)
@@ -435,6 +459,7 @@ supabase/
     0012_gift_cards.sql         # stored-value gift cards + redemption ledger
     0013_coupons.sql            # discount codes / festival offers + redemption log
     0014_packages.sql           # prepaid session packages + redemption log
+    0015_purchase_orders.sql    # suppliers + purchase orders (receive into stock ledger)
 ```
 
 ## Multi-tenancy model

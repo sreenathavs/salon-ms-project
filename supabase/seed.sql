@@ -255,3 +255,46 @@ select
   t.sessions, 1, t.price_paise, now() + interval '180 days'
 from tpl t
 join customers cu on cu.organization_id = t.organization_id and cu.phone = '+919800000001';
+
+-- -----------------------------------------------------------------------------
+-- Phase 3: a supplier + a demo purchase order (ordered, awaiting delivery) so the
+-- procurement views, receiving flow and payables have something to work with.
+-- The PO re-stocks the two low/out products. Unit costs are GST-inclusive (landed).
+-- -----------------------------------------------------------------------------
+with sup as (
+  insert into suppliers (
+    organization_id, branch_id, name, contact_name, phone, email, gstin,
+    address, payment_terms_days, notes
+  )
+  select
+    b.organization_id, b.id, 'Wella Professionals (Distrib.)', 'Vikram Joshi',
+    '+919811112222', 'orders@wellapro.in', '36WELLA1234F1Z5',
+    'Jubilee Hills, Hyderabad', 15, 'Primary hair-care vendor'
+  from branches b
+  where b.name = 'Glow & Co. — Banjara Hills'
+  returning id, organization_id, branch_id
+),
+po as (
+  insert into purchase_orders (
+    organization_id, branch_id, supplier_id, number, status, ordered_at, expected_at,
+    notes, subtotal_paise, tax_paise, total_paise
+  )
+  select
+    s.organization_id, s.branch_id, s.id, 'GLO-PO/2026-27/0001', 'ordered', now(),
+    (now() + interval '7 days')::date, 'Monthly restock',
+    -- 10 × ₹380 + 10 × ₹380 = ₹7,600 incl @18%  ->  taxable ₹6,440 / GST ₹1,160
+    644068, 115932, 760000
+  from sup s
+  returning id, branch_id
+)
+insert into purchase_order_items (
+  purchase_order_id, product_id, description, hsn_sac, qty_ordered, qty_received, unit_cost_paise, gst_rate
+)
+select
+  po.id, p.id, p.name, p.hsn_sac, 10, 0, 38000, 18.00
+from po
+join products p on p.branch_id = po.branch_id
+where p.sku in ('GLO-BRD-050', 'GLO-HPS-200');
+
+-- Advance the per-branch PO counter past the seeded number so next_po_seq() is safe.
+update branches set po_seq = 1 where name = 'Glow & Co. — Banjara Hills';
