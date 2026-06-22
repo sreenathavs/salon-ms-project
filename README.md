@@ -65,6 +65,22 @@ Copy-Item .env.example .env.local
 npm run dev
 ```
 
+### Tests
+
+The business logic lives in **pure, dependency-free engines** under `src/lib/**`
+(money/GST, loyalty, pricing, predictions, cohorts, settlement, CSV/XML exports,
+API-key crypto, …). These are unit-tested with **Vitest** — no DB or network needed:
+
+```bash
+npm test          # run the whole suite once (153 tests across 27 modules)
+npm run test:watch
+```
+
+Tests are co-located as `src/lib/**/<name>.test.ts`. The I/O wrappers (Supabase
+reads/writes, route handlers, server actions) are intentionally thin — they call
+into the tested engines — and are covered by `npm run typecheck` + `npm run build`
+rather than mocked unit tests.
+
 Open http://localhost:3000 and walk the Phase 1 booking flow:
 
 ```
