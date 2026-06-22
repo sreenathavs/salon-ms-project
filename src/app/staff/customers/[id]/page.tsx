@@ -40,13 +40,13 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
       .maybeSingle(),
     supabase
       .from("appointments")
-      .select("id, status, starts_at, services(name), stylists(name)")
+      .select("id, status, starts_at, services(name), stylists(name), branches(name)")
       .eq("customer_id", customer.id)
       .order("starts_at", { ascending: false })
       .limit(50),
     supabase
       .from("invoices")
-      .select("id, number, total_paise, status, created_at")
+      .select("id, number, total_paise, status, created_at, branches(name)")
       .eq("customer_id", customer.id)
       .order("created_at", { ascending: false })
       .limit(50),
@@ -69,15 +69,22 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
 
   const appts = (apptRaw ?? []) as unknown as {
     id: string; status: string; starts_at: string;
-    services: { name: string } | null; stylists: { name: string } | null;
+    services: { name: string } | null; stylists: { name: string } | null; branches: { name: string } | null;
   }[];
-  const invoices = (invData ?? []) as { id: string; number: string; total_paise: number; status: string; created_at: string }[];
+  const invoices = (invData ?? []) as unknown as {
+    id: string; number: string; total_paise: number; status: string; created_at: string; branches: { name: string } | null;
+  }[];
   const giftCards = (cardData ?? []) as (GiftCardState & { code: string })[];
   const packages = (pkgData ?? []) as (PackageState & { id: string; name: string })[];
   const memberships = (memData ?? []) as (MembershipState & { id: string; name: string })[];
 
   const completed = appts.filter((a) => a.status === "completed").length;
   const spend = invoices.filter((i) => i.status === "paid").reduce((s, i) => s + i.total_paise, 0);
+
+  // Branches this customer has visited (shared profile across the chain).
+  const branchesVisited = [
+    ...new Set([...appts, ...invoices].map((r) => r.branches?.name).filter((n): n is string => !!n)),
+  ];
 
   return (
     <main className="container">
@@ -99,6 +106,17 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
           <span className="muted" style={{ fontSize: 13 }}>
             {acct.lifetime_points} lifetime pts{acct.current_streak > 0 ? ` · 🔥 ${acct.current_streak}-visit streak` : ""}
           </span>
+        </div>
+      )}
+
+      {branchesVisited.length > 1 && (
+        <div className="card" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+          <span className="muted" style={{ fontSize: 13 }}>Visited across the chain:</span>
+          {branchesVisited.map((name) => (
+            <span key={name} style={{ fontSize: 12, fontWeight: 600, padding: "3px 10px", borderRadius: 999, background: "var(--bg)", border: "1px solid var(--border)" }}>
+              {name}
+            </span>
+          ))}
         </div>
       )}
 
@@ -168,6 +186,7 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
                 <div style={{ fontWeight: 600 }}>{a.services?.name ?? "Service"}</div>
                 <div className="muted" style={{ fontSize: 13 }}>
                   {fmtDateTime(a.starts_at)}{a.stylists?.name ? ` · ${a.stylists.name}` : ""}
+                  {branchesVisited.length > 1 && a.branches?.name ? ` · ${a.branches.name}` : ""}
                 </div>
               </span>
               <span className="muted" style={{ fontSize: 12, fontWeight: 600 }}>{STATUS_LABEL[a.status] ?? a.status}</span>
@@ -190,7 +209,9 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
               >
                 <span>
                   <div style={{ fontWeight: 600 }}>{i.number}</div>
-                  <div className="muted" style={{ fontSize: 13, textTransform: "capitalize" }}>{i.status}</div>
+                  <div className="muted" style={{ fontSize: 13, textTransform: "capitalize" }}>
+                    {i.status}{branchesVisited.length > 1 && i.branches?.name ? ` · ${i.branches.name}` : ""}
+                  </div>
                 </span>
                 <span style={{ fontWeight: 700 }}>{formatINR(i.total_paise)}</span>
               </Link>

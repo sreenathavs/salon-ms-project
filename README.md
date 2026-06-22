@@ -225,6 +225,21 @@ can add a branch from the app, a pure cross-branch rollup
 consolidated export. New branches appear automatically for the org-wide owner —
 no extra membership needed.
 
+### Phase 4 — Cross-branch booking & shared client profiles
+
+```
+/book                        multi-branch brand: pick a location first, then that branch's menu
+/staff/customers/[id]        "visited across the chain" + branch labels on each visit/invoice
+```
+
+Customers are **org-scoped** (keyed by mobile), and booking upserts the customer by
+org + phone, so a guest who books at any branch builds **one shared profile** —
+visit history, spend, loyalty and stored-value all roll up network-wide already.
+This commit adds the chain-aware UX: a **location step** in booking (a single-branch
+brand skips it), and branch attribution on the customer page (which locations they've
+visited, and the branch on each appointment/invoice) so front desk at any location
+sees the whole relationship.
+
 ### Phase 3 — Retail products & inventory (combined POS)
 
 The salon can now sell **retail goods** alongside services and track **stock**:
