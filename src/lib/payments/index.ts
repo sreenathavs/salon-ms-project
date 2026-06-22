@@ -39,6 +39,7 @@ export async function createPayment(
     organizationId: string;
     branchId: string;
     appointmentId?: string | null;
+    invoiceId?: string | null;
     customerId?: string | null;
     purpose: "deposit" | "bill";
     amountPaise: number;
@@ -50,7 +51,7 @@ export async function createPayment(
     amountPaise: args.amountPaise,
     currency: "INR",
     purpose: args.purpose,
-    reference: args.appointmentId ?? args.organizationId,
+    reference: args.invoiceId ?? args.appointmentId ?? args.organizationId,
     customerPhone: args.customerPhone,
   } satisfies CreateOrderInput);
 
@@ -61,6 +62,7 @@ export async function createPayment(
       organization_id: args.organizationId,
       branch_id: args.branchId,
       appointment_id: args.appointmentId ?? null,
+      invoice_id: args.invoiceId ?? null,
       customer_id: args.customerId ?? null,
       purpose: args.purpose,
       provider: provider.id,

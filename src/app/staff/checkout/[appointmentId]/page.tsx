@@ -273,7 +273,16 @@ export default async function CheckoutPage({
           <Method value="upi" label="UPI" defaultChecked />
           <Method value="cash" label="Cash" />
           <Method value="card" label="Card" />
+          <Method value="link" label="Pay by link / split the bill" />
         </fieldset>
+
+        <label style={{ display: "grid", gap: 4 }}>
+          <span style={{ fontWeight: 600, fontSize: 14 }}>Split into (people)</span>
+          <input name="splitWays" type="number" min={1} max={10} step="1" defaultValue={1} style={inputStyle} />
+          <span className="muted" style={{ fontSize: 12 }}>
+            Only for &ldquo;Pay by link&rdquo;: issues the bill unpaid and creates that many shareable links.
+          </span>
+        </label>
 
         <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
           <input type="checkbox" name="interState" value="true" />

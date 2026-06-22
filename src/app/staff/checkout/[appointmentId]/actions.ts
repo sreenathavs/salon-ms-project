@@ -12,6 +12,8 @@ import { recordEarnings } from "@/lib/commissions/record";
 import { redeemGiftCard } from "@/lib/giftcards/redeem";
 import { resolveCoupon, recordCouponRedemption } from "@/lib/coupons/apply";
 import { resolveMembershipDiscount } from "@/lib/memberships/apply";
+import { createPaymentLinks } from "@/lib/payments/createLinks";
+import { clampWays } from "@/lib/payments/links";
 import { isUsable, statusAfterConsume } from "@/lib/packages/engine";
 
 const METHODS = ["upi", "cash", "card"];
@@ -55,7 +57,10 @@ export async function issueInvoice(formData: FormData): Promise<void> {
   const giftCode = String(formData.get("giftCode") ?? "").trim();
   const couponCode = String(formData.get("couponCode") ?? "").trim();
   const usePackageId = String(formData.get("usePackageId") ?? "").trim();
-  if (!appointmentId || !METHODS.includes(method)) {
+  // "link" = issue the bill unpaid and collect via shareable links (optionally split).
+  const isLink = method === "link";
+  const splitWays = clampWays(formData.get("splitWays"));
+  if (!appointmentId || !(METHODS.includes(method) || isLink)) {
     redirect(`/staff/checkout/${appointmentId}?error=` + encodeURIComponent("Pick a payment method."));
   }
 
@@ -222,9 +227,9 @@ export async function issueInvoice(formData: FormData): Promise<void> {
       tip_paise: tipPaise,
       coupon_id: couponId,
       membership_id: membership?.membershipId ?? null,
-      status: "paid",
-      payment_method: method,
-      paid_at: new Date().toISOString(),
+      status: isLink ? "unpaid" : "paid",
+      payment_method: isLink ? null : method,
+      paid_at: isLink ? null : new Date().toISOString(),
       created_by: user.id,
     })
     .select("id")
@@ -290,6 +295,7 @@ export async function issueInvoice(formData: FormData): Promise<void> {
 
   // Redeem a gift card as a tender against the balance after any deposit (gift
   // cards don't pay tips). Stamps the invoice with the amount applied.
+  let giftCardPaise = 0;
   if (giftCode) {
     const duePaise = Math.max(0, totals.totalPaise - depositPaise);
     const applied = await redeemGiftCard(supabase, {
@@ -299,10 +305,33 @@ export async function issueInvoice(formData: FormData): Promise<void> {
       invoiceId: invoice!.id,
     });
     if (applied) {
+      giftCardPaise = applied.appliedPaise;
       await supabase
         .from("invoices")
         .update({ gift_card_id: applied.giftCardId, gift_card_paise: applied.appliedPaise })
         .eq("id", invoice!.id);
+    }
+  }
+
+  // Pay-by-link / split-the-bill: collect the balance after deposit + gift card
+  // through shareable links. If nothing's left to collect, settle straight away.
+  if (isLink) {
+    const balanceDuePaise = Math.max(0, totals.totalPaise - depositPaise - giftCardPaise);
+    if (balanceDuePaise <= 0) {
+      await supabase
+        .from("invoices")
+        .update({ status: "paid", paid_at: new Date().toISOString() })
+        .eq("id", invoice!.id);
+    } else {
+      await createPaymentLinks(supabase, {
+        organizationId: appt!.organization_id,
+        branchId: appt!.branch_id,
+        invoiceId: invoice!.id,
+        customerId: appt!.customer_id,
+        amountPaise: balanceDuePaise,
+        ways: splitWays,
+        createdBy: user.id,
+      });
     }
   }
 

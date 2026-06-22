@@ -47,6 +47,7 @@ Copy-Item .env.example .env.local
 #       supabase/migrations/0014_packages.sql
 #       supabase/migrations/0015_purchase_orders.sql
 #       supabase/migrations/0016_memberships.sql
+#       supabase/migrations/0017_payment_links.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -367,6 +368,27 @@ edits don't change a sold membership); the best active plan is picked at checkou
 ([src/lib/memberships/engine.ts](src/lib/memberships/engine.ts),
 [apply.ts](src/lib/memberships/apply.ts)).
 
+### Phase 3 — Pay-by-link & split-the-bill
+
+Collect a bill through shareable links instead of one tender at the counter:
+
+```
+/staff/checkout/[id]   choose "Pay by link / split the bill" + a split count (1–10)
+/staff/invoice/[id]    the issued (unpaid) bill lists each link with Open / Share-on-WhatsApp
+/pay/[token]           public page (no login) — amount, UPI intent, "I've paid · confirm"
+```
+
+Picking the link method issues the invoice **unpaid** and mints links over the
+balance after any deposit/gift card — one "Full payment" link, or N "Share i of n"
+links whose paise sum back to the balance exactly
+([src/lib/payments/links.ts](src/lib/payments/links.ts)). Each link settles through
+the **same provider seam** as deposits ([createPayment](src/lib/payments/index.ts));
+the **stub** settles inline so the whole flow works in dev, and a real gateway
+(Razorpay/Cashfree) slots in behind the interface and settles via webhook. When the
+last pending share clears, the invoice flips to **paid**
+([settleLink.ts](src/lib/payments/settleLink.ts)). Tokens are 96-bit and unguessable;
+the public page reads/settles service-role (the payer isn't an org member).
+
 ### Phase 1 (finished) — front desk: admin, calendar, POS & GST invoices
 
 The staff/owner side now exists end-to-end under `/staff` (all RLS-scoped — staff
@@ -421,6 +443,7 @@ src/
     rewards/          # Phase 2 loyalty: balance/tier/streak + redeem + invite
     stylists/         # Phase 2 stylist profiles + "book the look" + reviews
     review/           # Phase 2 customer review flow (rate a completed visit)
+    pay/              # Phase 3 public pay-by-link page (/pay/[token]) — no login
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
                       #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages,
                       #   suppliers, purchase-orders, memberships
@@ -457,6 +480,9 @@ src/
     provider.ts       # provider-agnostic PaymentProvider interface
     stub.ts           # sandbox adapter (settles inline, no real charge)
     index.ts          # provider selector + createPayment (records to ledger)
+    links.ts          # pure split-the-bill math (split, outstanding, settled)
+    createLinks.ts    # mint pay-by-link rows for an invoice balance (single / split)
+    settleLink.ts     # settle a link via the provider + close the invoice when done
   lib/notify/
     whatsapp.ts       # wa.me share-link + message builders (manual fallback)
     bsp.ts            # pluggable WhatsApp/SMS sender (stub simulates delivery)
@@ -487,6 +513,7 @@ supabase/
     0014_packages.sql           # prepaid session packages + redemption log
     0015_purchase_orders.sql    # suppliers + purchase orders (receive into stock ledger)
     0016_memberships.sql        # membership plans + customer memberships (standing discount)
+    0017_payment_links.sql      # pay-by-link & split-the-bill (public /pay/[token])
 ```
 
 ## Multi-tenancy model
