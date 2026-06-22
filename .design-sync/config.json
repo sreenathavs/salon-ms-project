@@ -1,0 +1,9 @@
+{
+  "pkg": "@salonms/ui",
+  "globalName": "SalonMSUI",
+  "projectId": "34461332-a366-4d00-b74d-e62d9dd7e115",
+  "shape": "package",
+  "buildCmd": "npm --prefix packages/ui run build",
+  "cssEntry": "src/styles.css",
+  "tokensGlob": "src/styles.css"
+}
