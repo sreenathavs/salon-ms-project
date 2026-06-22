@@ -208,6 +208,33 @@ pipeline runs end-to-end (rows show *Sent · stub*). Point any scheduler at
 `/api/notify/dispatch` (header `x-cron-secret` or `?key=`). The manual `wa.me`
 share links remain as the one-tap fallback.
 
+### Phase 5 — Open API & marketplace integrations
+
+A scoped, key-authenticated **`/api/v1`** so a salon's own website or a marketplace
+partner can read the menu + live availability and push bookings:
+
+```
+GET  /api/v1/services                                   (read)  active menu
+GET  /api/v1/availability?service=<id>&date=YYYY-MM-DD   (read)  open slots + dynamic price
+POST /api/v1/bookings  { service, start, customer{phone,name} }  (write) create a booking
+```
+
+```
+/staff/api  (admin) Mint / revoke keys, choose read vs write scope and an
+            optional branch scope. The raw key is shown exactly once.
+```
+
+**Security:** only a **SHA-256 hash** of each key is stored (the raw `slm_…` key is
+revealed once via a short-lived httpOnly cookie, never persisted); requests send
+`Authorization: Bearer <key>`; the route hashes + looks it up with the service-role
+client (partners have no Supabase session) and enforces the key's **org / branch /
+scope** in code. A per-key **fixed-window rate limit** (120/min) and `last_used_at`
+are updated atomically by the `api_key_touch()` SECURITY DEFINER function. Keys live
+in `api_keys` (migration 0024); crypto/auth helpers are in
+[src/lib/api/keys.ts](src/lib/api/keys.ts) + [src/lib/api/auth.ts](src/lib/api/auth.ts).
+Bookings reuse the same validation, dynamic pricing, loyalty and WhatsApp-confirmation
+paths as the in-app flow.
+
 ### Phase 5 — Dynamic pricing by demand/time
 
 A **rate-card layer over services**: peak / off-peak rules that move a service's
@@ -681,7 +708,7 @@ src/
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
                       #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages,
                       #   suppliers, purchase-orders, memberships, chain, franchise, catalog,
-                      #   settlement, share, analytics, rebook, forecast, pricing, marketing
+                      #   settlement, share, analytics, rebook, forecast, pricing, api, marketing
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -722,6 +749,9 @@ src/
   lib/pricing/
     dynamic.ts        # pure peak/off-peak rule matching + GST-inclusive price adjust
     load.ts           # thin loader: active pricing_rules → engine shape (keeps engine pure)
+  lib/api/
+    keys.ts           # mint + SHA-256 hash API keys (raw key never stored), scope helpers
+    auth.ts           # Bearer-key auth + org/branch/scope enforce + rate limit for /api/v1
   lib/marketing/
     segments.ts       # pure segments (lapsed/active/birthday) + message templating
     run.ts            # lifecycle automations runner (birthday/win-back/festival)
@@ -751,6 +781,7 @@ src/
     invites.ts        # claim staff invites -> memberships (service-role)
   app/api/notify/dispatch/route.ts   # cron: reminders + outbox drain (CRON_SECRET)
   app/api/reports/export/route.ts    # admin export: register/GSTR-1/HSN CSV + Tally XML + Zoho CSV
+  app/api/v1/                        # Phase 5 public API: services, availability, bookings (key-auth)
 supabase/
   migrations/
     0001_init_multitenant.sql   # schema + RLS (HQ → franchisee → branch)
@@ -776,6 +807,7 @@ supabase/
     0021_master_catalog.sql     # Phase 4: HQ master services + push-to-branches (linked)
     0022_network_settlement.sql # Phase 4: cross-branch gift-card settlement statements
     0023_dynamic_pricing.sql    # Phase 5: peak/off-peak pricing_rules (public rate card)
+    0024_public_api.sql         # Phase 5: api_keys (hashed) + api_key_touch() rate-limit RPC
 ```
 
 ## Multi-tenancy model

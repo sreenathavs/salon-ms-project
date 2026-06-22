@@ -105,6 +105,9 @@ export default async function StaffHome() {
           <Tile href="/staff/payroll" title="Payroll" desc="Stylist commission & tips" />
         )}
         {ctx.isAdmin && (
+          <Tile href="/staff/api" title="API keys" desc="Open API for partners & your site" />
+        )}
+        {ctx.isAdmin && (
           <Tile href="/staff/settings" title="Settings" desc="Salon, services, staff, GST & UPI" />
         )}
       </div>
