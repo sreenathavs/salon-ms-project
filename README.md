@@ -320,6 +320,23 @@ in [src/lib/analytics/cohorts.ts](src/lib/analytics/cohorts.ts) (cohort matrix +
 retention summary over the last 12 months, IST month buckets); the page is admin-only
 and per-branch. Walk-ins billed without a saved profile aren't attributed to a cohort.
 
+### Phase 4 — Tally Prime & Zoho Books native imports
+
+Beyond the GST CSVs, the export route now emits each accounting tool's **own import
+format** so a bookkeeper can pull a month's sales in one click:
+
+- **Tally Prime** — a `Vouchers` **XML** payload (`?type=tally`): one Sales voucher
+  per paid bill, Party (debtor) Dr against Sales + CGST/SGST/IGST credits. It balances
+  exactly because `total = taxable + tax` (discount already netted into taxable).
+- **Zoho Books** — an `Invoices` **CSV** (`?type=zoho`): one row per line item with
+  Zoho's columns, GST-**exclusive** unit price + GST rate (so Zoho re-applies tax to
+  the same totals), GST treatment, GSTIN and **Place of Supply** mapped from the GSTIN
+  state code.
+
+Both builders are pure in [src/lib/reports/accounting.ts](src/lib/reports/accounting.ts)
+(XML escaping, Tally's debit-negative sign convention, the GST state-code table). No
+vendor SDK or API — the salon imports the file into whichever tool it already runs.
+
 ### Phase 4 — HQ master catalog & push-to-branches
 
 HQ defines the brand's service menu once and pushes it across every branch,
@@ -457,6 +474,8 @@ import-friendly for **Tally / Zoho Books**) via an admin-gated route handler
 ?type=register   sales / invoice register — one row per bill (taxable, CGST/SGST/IGST, total, payment)
 ?type=gstr1      GSTR-1 B2C(S) summary — taxable + tax grouped by GST rate
 ?type=hsn        HSN/SAC summary — GSTR-1 table 12 (qty, taxable, tax by HSN × rate)
+?type=tally      Tally Prime "Vouchers" XML — one balanced Sales voucher per bill   (Phase 4 P2)
+?type=zoho       Zoho Books "Invoices" CSV — one row per line item, Zoho's columns  (Phase 4 P2)
 ```
 
 The aggregations (rate/HSN summaries, register, CSV quoting) are pure and testable
@@ -626,6 +645,7 @@ src/
     apply.ts          # resolve a code (lookup + usage limits) and record a redemption
   lib/reports/
     gst.ts            # pure GST aggregations (rate/HSN summary, register) + CSV builder
+    accounting.ts     # pure Tally Prime voucher XML + Zoho Books invoice CSV builders
     chain.ts          # pure cross-branch rollup: per-branch summary + network totals
   lib/franchise/
     engine.ts         # pure royalty/brand-fee math: royalty, fee breakdown, outstanding
@@ -665,7 +685,7 @@ src/
     context.ts        # staff membership + accessible branches
     invites.ts        # claim staff invites -> memberships (service-role)
   app/api/notify/dispatch/route.ts   # cron: reminders + outbox drain (CRON_SECRET)
-  app/api/reports/export/route.ts    # admin CSV export: sales register / GSTR-1 / HSN
+  app/api/reports/export/route.ts    # admin export: register/GSTR-1/HSN CSV + Tally XML + Zoho CSV
 supabase/
   migrations/
     0001_init_multitenant.sql   # schema + RLS (HQ → franchisee → branch)

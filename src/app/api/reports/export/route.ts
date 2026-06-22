@@ -9,6 +9,12 @@ import {
   gstr1Csv,
   hsnCsv,
 } from "@/lib/reports/gst";
+import {
+  type TallyInvoice,
+  type ZohoItemRow,
+  tallyVouchersXml,
+  zohoInvoicesCsv,
+} from "@/lib/reports/accounting";
 
 export const dynamic = "force-dynamic";
 
@@ -50,8 +56,10 @@ export async function GET(req: NextRequest) {
 
   const supabase = createClient();
 
-  let csv = "";
-  if (type === "register") {
+  let body = "";
+  let contentType = "text/csv; charset=utf-8";
+  let ext = "csv";
+  if (type === "register" || type === "tally") {
     const { data } = await supabase
       .from("invoices")
       .select("number, created_at, gstin, subtotal_paise, discount_paise, cgst_paise, sgst_paise, igst_paise, total_paise, payment_method, status, customers(name, phone)")
@@ -66,7 +74,50 @@ export async function GET(req: NextRequest) {
       ...i,
       customerName: i.customers?.name ?? i.customers?.phone ?? "Walk-in",
     }));
-    csv = salesRegisterCsv(invoices);
+    if (type === "tally") {
+      const { data: org } = await supabase
+        .from("organizations")
+        .select("name")
+        .eq("id", ctx.branches.find((b) => branchIds.includes(b.id))?.organization_id ?? "")
+        .maybeSingle();
+      const vouchers: TallyInvoice[] = invoices.map((i) => ({
+        number: i.number,
+        created_at: i.created_at,
+        customerName: i.customerName,
+        subtotal_paise: i.subtotal_paise,
+        cgst_paise: i.cgst_paise,
+        sgst_paise: i.sgst_paise,
+        igst_paise: i.igst_paise,
+        total_paise: i.total_paise,
+      }));
+      body = tallyVouchersXml(vouchers, org?.name ?? "SalonMS");
+      contentType = "application/xml; charset=utf-8";
+      ext = "xml";
+    } else {
+      body = salesRegisterCsv(invoices);
+    }
+  } else if (type === "zoho") {
+    const { data } = await supabase
+      .from("invoice_items")
+      .select("description, hsn_sac, gst_rate, qty, taxable_paise, invoices!inner(branch_id, status, created_at, number, gstin, customers(name, phone))")
+      .in("invoices.branch_id", branchIds)
+      .eq("invoices.status", "paid")
+      .gte("invoices.created_at", start);
+    const rows: ZohoItemRow[] = ((data ?? []) as unknown as {
+      description: string; hsn_sac: string | null; gst_rate: number; qty: number; taxable_paise: number;
+      invoices: { number: string; created_at: string; gstin: string | null; customers: { name: string | null; phone: string } | null } | null;
+    }[]).map((it) => ({
+      number: it.invoices?.number ?? "",
+      created_at: it.invoices?.created_at ?? new Date().toISOString(),
+      customerName: it.invoices?.customers?.name ?? it.invoices?.customers?.phone ?? "Walk-in",
+      gstin: it.invoices?.gstin ?? null,
+      description: it.description,
+      qty: it.qty,
+      taxable_paise: it.taxable_paise,
+      gst_rate: Number(it.gst_rate),
+      hsn_sac: it.hsn_sac,
+    }));
+    body = zohoInvoicesCsv(rows);
   } else {
     // gstr1 / hsn both work off line items + the parent invoice's supply type.
     const { data } = await supabase
@@ -86,18 +137,19 @@ export async function GET(req: NextRequest) {
       tax_paise: it.tax_paise,
       inter: (it.invoices?.igst_paise ?? 0) > 0,
     }));
-    csv = type === "hsn" ? hsnCsv(items) : gstr1Csv(items);
+    body = type === "hsn" ? hsnCsv(items) : gstr1Csv(items);
   }
 
   const label = period === "fy" ? `FY${financialYear()}` : istYmd(new Date()).slice(0, 7);
   const scope = branchParam === "all" ? "all-branches-" : "";
-  const filename = `salonms-${scope}${type}-${label}.csv`;
+  const filename = `salonms-${scope}${type}-${label}.${ext}`;
 
-  // Prepend a UTF-8 BOM so Excel opens Unicode correctly.
-  return new Response("﻿" + csv, {
+  // CSV gets a UTF-8 BOM so Excel opens Unicode correctly; XML is sent as-is.
+  const payload = ext === "csv" ? "﻿" + body : body;
+  return new Response(payload, {
     status: 200,
     headers: {
-      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Type": contentType,
       "Content-Disposition": `attachment; filename="${filename}"`,
       "Cache-Control": "no-store",
     },

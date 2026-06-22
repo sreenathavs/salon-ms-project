@@ -209,6 +209,19 @@ export default async function ReportsPage({
         <ExportLink href={exportHref("hsn")} label="HSN/SAC summary (GSTR-1 table 12)" />
       </div>
 
+      <h2 style={sectionStyle}>Accounting software</h2>
+      <div className="card" style={{ display: "grid", gap: 8, fontSize: 14 }}>
+        <span className="muted" style={{ fontSize: 13 }}>
+          Direct imports for {windowLabel} — each paid bill becomes a sales voucher / invoice:
+        </span>
+        <ExportLink href={exportHref("tally")} label="Tally Prime — sales vouchers" format="XML" />
+        <ExportLink href={exportHref("zoho")} label="Zoho Books — invoices" format="CSV" />
+        <span className="muted" style={{ fontSize: 12 }}>
+          Tally: Gateway → Import → Vouchers. Zoho: Sales → Invoices → Import. Ledger/tax names map to
+          your chart of accounts on first import.
+        </span>
+      </div>
+
       {/* Gift cards & coupons */}
       <h2 style={sectionStyle}>Gift cards &amp; coupons</h2>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
@@ -292,14 +305,14 @@ function PeriodTab({ href, active, label }: { href: string; active: boolean; lab
   );
 }
 
-function ExportLink({ href, label }: { href: string; label: string }) {
+function ExportLink({ href, label, format = "CSV" }: { href: string; label: string; format?: string }) {
   return (
     <a
       href={href}
       style={{ display: "flex", justifyContent: "space-between", alignItems: "center", textDecoration: "none", color: "var(--fg)", fontWeight: 600 }}
     >
       <span>{label}</span>
-      <span className="muted" style={{ fontSize: 13 }}>⬇ CSV</span>
+      <span className="muted" style={{ fontSize: 13 }}>⬇ {format}</span>
     </a>
   );
 }
