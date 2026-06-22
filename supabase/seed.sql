@@ -357,3 +357,30 @@ cross join (values
   ('Classic Mani + Pedi',       'Nails',    120000, 75),
   ('Beard Sculpt & Trim',       'Grooming', 40000,  30)
 ) as s(name, category, price_paise, duration_min);
+
+-- -----------------------------------------------------------------------------
+-- Phase 4: make the second branch a FRANCHISE (6% royalty + ₹10,000 brand fee)
+-- and seed last month's collected statement so the royalties view has data. The
+-- basis is illustrative net sales of ₹2,00,000; HQ regenerates from live bills.
+-- -----------------------------------------------------------------------------
+update branches
+  set is_franchise = true, royalty_pct = 6.00, brand_fee_paise = 1000000
+  where name = 'Glow & Co. — Jubilee Hills';
+
+insert into royalty_statements (
+  organization_id, branch_id, period_month, revenue_basis_paise,
+  royalty_pct, royalty_paise, brand_fee_paise, gst_paise, total_paise,
+  amount_paid_paise, status, paid_at
+)
+select
+  b.organization_id, b.id,
+  to_char((now() at time zone 'Asia/Kolkata') - interval '1 month', 'YYYY-MM'),
+  20000000,                       -- basis: ₹2,00,000 net sales
+  6.00, 1200000,                  -- royalty 6% = ₹12,000
+  1000000,                        -- brand fee ₹10,000
+  396000,                         -- GST 18% on (₹12,000 + ₹10,000) = ₹3,960
+  2596000,                        -- total ₹25,960
+  2596000, 'paid', now()
+from branches b
+where b.name = 'Glow & Co. — Jubilee Hills'
+on conflict (branch_id, period_month) do nothing;

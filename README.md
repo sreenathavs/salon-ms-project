@@ -49,6 +49,7 @@ Copy-Item .env.example .env.local
 #       supabase/migrations/0016_memberships.sql
 #       supabase/migrations/0017_payment_links.sql
 #       supabase/migrations/0018_chain.sql
+#       supabase/migrations/0019_franchise_royalty.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -239,6 +240,27 @@ This commit adds the chain-aware UX: a **location step** in booking (a single-br
 brand skips it), and branch attribution on the customer page (which locations they've
 visited, and the branch on each appointment/invoice) so front desk at any location
 sees the whole relationship.
+
+### Phase 4 — Franchise royalty & brand-fee statements
+
+HQ charges each **franchised** branch a royalty plus a flat brand fee, period by
+period, and tracks collection:
+
+```
+/staff/franchise   HQ: per-branch terms (royalty % + brand fee), generate a month's
+                   statements, record collection. Franchisee: view own statements.
+```
+
+Per-branch terms live on the branch (`is_franchise`, `royalty_pct`,
+`brand_fee_paise`). Generating a month snapshots each franchised branch's **net
+sales** (ex-GST taxable value of paid bills in the IST month) as the royalty basis,
+then `royalty + brand fee + 18% GST` (the fee is a taxable licensing supply, SAC
+997336) into a `royalty_statements` row — amounts snapshotted so later term edits
+don't rewrite history. Math is pure in
+[src/lib/franchise/engine.ts](src/lib/franchise/engine.ts); the rollup reuses the
+same paid-invoice basis as chain reporting. **HQ** is an org-wide owner
+(`branch_id null`); terms/generate/collect are gated to HQ, while a branch-scoped
+franchisee sees only their own statements (RLS).
 
 ### Phase 3 — Retail products & inventory (combined POS)
 
@@ -481,7 +503,7 @@ src/
     pay/              # Phase 3 public pay-by-link page (/pay/[token]) — no login
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
                       #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages,
-                      #   suppliers, purchase-orders, memberships, chain
+                      #   suppliers, purchase-orders, memberships, chain, franchise
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -505,6 +527,8 @@ src/
   lib/reports/
     gst.ts            # pure GST aggregations (rate/HSN summary, register) + CSV builder
     chain.ts          # pure cross-branch rollup: per-branch summary + network totals
+  lib/franchise/
+    engine.ts         # pure royalty/brand-fee math: royalty, fee breakdown, outstanding
   lib/packages/
     engine.ts         # pure prepaid-package helpers: sessions left, usable, status
   lib/purchasing/
@@ -551,6 +575,7 @@ supabase/
     0016_memberships.sql        # membership plans + customer memberships (standing discount)
     0017_payment_links.sql      # pay-by-link & split-the-bill (public /pay/[token])
     0018_chain.sql              # Phase 4: branch_insert policy (owner adds branches)
+    0019_franchise_royalty.sql  # Phase 4: franchise terms on branches + royalty statements
 ```
 
 ## Multi-tenancy model
