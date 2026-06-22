@@ -69,6 +69,9 @@ export default async function StaffHome() {
           <Tile href="/staff/coupons" title="Coupons" desc="Discount codes & festival offers" />
         )}
         {ctx.isAdmin && (
+          <Tile href="/staff/marketing" title="Marketing" desc="Campaigns & lifecycle automations" />
+        )}
+        {ctx.isAdmin && (
           <Tile href="/staff/reports" title="Reports" desc="Revenue, GST, top services & ratings" />
         )}
         {ctx.isAdmin && (

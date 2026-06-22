@@ -50,6 +50,7 @@ Copy-Item .env.example .env.local
 #       supabase/migrations/0017_payment_links.sql
 #       supabase/migrations/0018_chain.sql
 #       supabase/migrations/0019_franchise_royalty.sql
+#       supabase/migrations/0020_marketing.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -261,6 +262,28 @@ don't rewrite history. Math is pure in
 same paid-invoice basis as chain reporting. **HQ** is an org-wide owner
 (`branch_id null`); terms/generate/collect are gated to HQ, while a branch-scoped
 franchisee sees only their own statements (RLS).
+
+### Phase 4 — Marketing campaigns & lifecycle automations
+
+Reaches customers through the same outbox + BSP seam as reminders:
+
+```
+/staff/marketing   compose a campaign to a segment (all / lapsed / active) + send;
+                   toggle birthday / win-back / festival automations
+/api/notify/dispatch   cron runs automations (+ reminders) then drains the outbox
+```
+
+A **campaign** resolves its audience (customers with a phone in the chosen segment —
+lapsed = no visit in 60+ days, active = within 30) and enqueues a personalised
+message each (`{name}` / `{salon}`), logged with audience/sent counts.
+**Automations** run on the scheduled dispatch: **birthday** (DOB on the customer
+record — captured on the customer page), **win-back** (lapsed after N days), and
+**festival** (a date you set). A `marketing_sends` unique row per
+(customer, kind, period) makes every automation idempotent — it fires once and
+never repeats. Segment/templating math is pure
+([src/lib/marketing/segments.ts](src/lib/marketing/segments.ts)); the runner is
+[run.ts](src/lib/marketing/run.ts). Delivery still goes through the BSP adapter
+(stub simulates; a DLT-registered WhatsApp BSP slots in behind it).
 
 ### Phase 3 — Retail products & inventory (combined POS)
 
@@ -503,7 +526,7 @@ src/
     pay/              # Phase 3 public pay-by-link page (/pay/[token]) — no login
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
                       #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages,
-                      #   suppliers, purchase-orders, memberships, chain, franchise
+                      #   suppliers, purchase-orders, memberships, chain, franchise, marketing
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -529,6 +552,9 @@ src/
     chain.ts          # pure cross-branch rollup: per-branch summary + network totals
   lib/franchise/
     engine.ts         # pure royalty/brand-fee math: royalty, fee breakdown, outstanding
+  lib/marketing/
+    segments.ts       # pure segments (lapsed/active/birthday) + message templating
+    run.ts            # lifecycle automations runner (birthday/win-back/festival)
   lib/packages/
     engine.ts         # pure prepaid-package helpers: sessions left, usable, status
   lib/purchasing/
@@ -576,6 +602,7 @@ supabase/
     0017_payment_links.sql      # pay-by-link & split-the-bill (public /pay/[token])
     0018_chain.sql              # Phase 4: branch_insert policy (owner adds branches)
     0019_franchise_royalty.sql  # Phase 4: franchise terms on branches + royalty statements
+    0020_marketing.sql          # Phase 4: campaigns, lifecycle automations, dedupe log
 ```
 
 ## Multi-tenancy model

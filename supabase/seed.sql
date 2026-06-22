@@ -384,3 +384,27 @@ select
 from branches b
 where b.name = 'Glow & Co. — Jubilee Hills'
 on conflict (branch_id, period_month) do nothing;
+
+-- -----------------------------------------------------------------------------
+-- Phase 4: marketing — a couple of birthdays on file, an enabled birthday +
+-- win-back automation, and one past campaign, so the marketing view has data.
+-- -----------------------------------------------------------------------------
+update customers set dob = '1998-06-22' where phone = '+919800000001';
+update customers set dob = '1995-11-09' where phone = '+919800000002';
+
+insert into automations (organization_id, kind, is_enabled, config, body)
+select o.id, a.kind::automation_kind, a.enabled, a.config::jsonb, a.body
+from organizations o
+cross join (values
+  ('birthday', true,  '{}',          'Happy birthday, {name}! 🎉 Celebrate with a treat at {salon} — enjoy a special birthday offer this month. 💜'),
+  ('winback',  true,  '{"days":60}', 'We miss you, {name}! It''s been a while — come back to {salon} and enjoy 15% off your next visit. 💜')
+) as a(kind, enabled, config, body)
+where o.name = 'Glow & Co.'
+on conflict (organization_id, kind) do nothing;
+
+insert into campaigns (organization_id, name, segment, body, audience_count, sent_count, status, sent_at)
+select o.id, 'Monsoon glow offer', 'all',
+  'Hi {name}! Beat the monsoon dullness at {salon} — 20% off all facials this week. Book now 💜',
+  3, 3, 'sent', now() - interval '5 days'
+from organizations o
+where o.name = 'Glow & Co.';

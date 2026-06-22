@@ -6,6 +6,7 @@ import { formatINR } from "@/lib/billing/gst";
 import { effectiveStatus, type GiftCardState } from "@/lib/giftcards/engine";
 import { sessionsLeft, effectiveStatus as packageStatus, type PackageState } from "@/lib/packages/engine";
 import { effectiveStatus as membershipStatus, benefitLabel, type MembershipState } from "@/lib/memberships/engine";
+import { setCustomerDob } from "./actions";
 
 const STATUS_LABEL: Record<string, string> = {
   booked: "Booked", confirmed: "Confirmed", completed: "Completed",
@@ -27,7 +28,7 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
   const supabase = createClient();
   const { data: customer } = await supabase
     .from("customers")
-    .select("id, name, phone, organization_id, created_at")
+    .select("id, name, phone, organization_id, created_at, dob")
     .eq("id", params.id)
     .maybeSingle();
   if (!customer) notFound();
@@ -108,6 +109,14 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
           </span>
         </div>
       )}
+
+      {/* Date of birth — powers the birthday automation */}
+      <form action={setCustomerDob} className="card" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <input type="hidden" name="customerId" value={customer.id} />
+        <span style={{ fontWeight: 600, fontSize: 13, whiteSpace: "nowrap" }}>🎂 Birthday</span>
+        <input name="dob" type="date" defaultValue={customer.dob ?? ""} style={{ flex: 1, padding: "9px 11px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg)", color: "var(--fg)", fontSize: 15 }} />
+        <button type="submit" style={{ padding: "9px 14px", borderRadius: 10, border: "1px solid var(--border)", background: "transparent", color: "var(--fg)", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>Save</button>
+      </form>
 
       {branchesVisited.length > 1 && (
         <div className="card" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>

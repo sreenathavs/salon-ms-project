@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dispatchOutbox, enqueueDueReminders } from "@/lib/notify/outbox";
+import { runAutomations } from "@/lib/marketing/run";
 
 export const dynamic = "force-dynamic";
 
@@ -23,8 +24,9 @@ async function run(req: NextRequest) {
 
   const admin = createAdminClient();
   const reminders = await enqueueDueReminders(admin);
+  const marketing = await runAutomations(admin);
   const result = await dispatchOutbox(admin, 100);
-  return NextResponse.json({ ok: true, remindersQueued: reminders, ...result });
+  return NextResponse.json({ ok: true, remindersQueued: reminders, marketing, ...result });
 }
 
 export async function GET(req: NextRequest) {
