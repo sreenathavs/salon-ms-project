@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
 
 // Helper: paise -> ₹ with Indian formatting.
 function formatINR(paise: number) {
@@ -37,7 +36,12 @@ export default async function BookPage({
   let stylistName: string | null = null;
 
   try {
-    const supabase = createClient();
+    // Guest browsing is unauthenticated, so the org-scoped RLS client returns
+    // nothing. The public menu (active services + their branch) is read server
+    // side with the service-role client, per the Phase-1 design — only the
+    // fields rendered below ever reach the browser.
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const supabase = createAdminClient();
     const { data } = await supabase
       .from("services")
       .select("id, name, price_paise, duration_min, branch_id, branches(name, city)")
@@ -46,8 +50,7 @@ export default async function BookPage({
     services = (data ?? []) as unknown as ServiceRow[];
 
     if (stylistId) {
-      const { createAdminClient } = await import("@/lib/supabase/admin");
-      const { data: stylist } = await createAdminClient()
+      const { data: stylist } = await supabase
         .from("stylists")
         .select("name")
         .eq("id", stylistId)

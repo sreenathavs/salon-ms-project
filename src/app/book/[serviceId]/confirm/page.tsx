@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { formatSlotTime } from "@/lib/booking/slots";
 import { loadPricingRules } from "@/lib/pricing/load";
 import { priceForSlot, adjustLabel } from "@/lib/pricing/dynamic";
@@ -47,11 +48,15 @@ export default async function ConfirmPage({
     );
   }
 
+  // A logged-in customer isn't an org member, so the public service + pricing
+  // reads go through the service-role client (server-only), like the rest of
+  // the guest funnel. The RLS client above stays the source of truth for auth.
+  const admin = createAdminClient();
   let service:
     | { id: string; name: string; price_paise: number; duration_min: number; branch_id: string }
     | null = null;
   try {
-    const { data } = await supabase
+    const { data } = await admin
       .from("services")
       .select("id, name, price_paise, duration_min, branch_id")
       .eq("id", params.serviceId)
@@ -63,7 +68,7 @@ export default async function ConfirmPage({
 
   // Dynamic pricing for the chosen slot — quote the price they'll actually pay.
   const slotPrice = service
-    ? priceForSlot(service.price_paise, start, await loadPricingRules(supabase, service.branch_id))
+    ? priceForSlot(service.price_paise, start, await loadPricingRules(admin, service.branch_id))
     : null;
 
   return (

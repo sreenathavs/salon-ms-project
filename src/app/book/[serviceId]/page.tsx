@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { generateDaySlots, formatSlotTime, type TimeRange } from "@/lib/booking/slots";
 
 function formatINR(paise: number) {
@@ -44,7 +44,8 @@ export default async function SlotPicker({
   let booked: TimeRange[] = [];
 
   try {
-    const supabase = createClient();
+    // Public availability read — service-role on the server (see /book).
+    const supabase = createAdminClient();
     const { data: svc } = await supabase
       .from("services")
       .select("id, name, price_paise, duration_min, branch_id")
