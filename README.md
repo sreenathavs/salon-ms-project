@@ -303,6 +303,23 @@ network **loyalty liability** — total outstanding points, an estimated ₹ val
 allocation. RLS: a branch sees settlements it's party to; **HQ** (org-wide) sees all
 and runs generation/settlement.
 
+### Phase 4 — Cohort & retention analytics
+
+Turns the visit history you already capture into a loyalty picture — no new tables,
+just reporting over **paid bills tied to a customer**:
+
+```
+/staff/analytics  New vs returning this month, repeat rate, lapsed (90d) clients,
+                  avg visits & spend per customer, and a cohort retention heatmap.
+```
+
+A customer's **cohort** is the month of their first bill; the heatmap shows, for each
+cohort, how many came back in each later month (M0 is always 100%). Lapsed clients
+(no visit in 90 days) link straight to **Marketing** for a win-back. All maths is pure
+in [src/lib/analytics/cohorts.ts](src/lib/analytics/cohorts.ts) (cohort matrix +
+retention summary over the last 12 months, IST month buckets); the page is admin-only
+and per-branch. Walk-ins billed without a saved profile aren't attributed to a cohort.
+
 ### Phase 4 — HQ master catalog & push-to-branches
 
 HQ defines the brand's service menu once and pushes it across every branch,
@@ -586,7 +603,7 @@ src/
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
                       #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages,
                       #   suppliers, purchase-orders, memberships, chain, franchise, catalog,
-                      #   settlement, share, marketing
+                      #   settlement, share, analytics, marketing
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -618,6 +635,8 @@ src/
     engine.ts         # pure cross-branch netting + loyalty liability estimate
   lib/share/
     embed.ts          # pure booking links, embeddable button, social copy
+  lib/analytics/
+    cohorts.ts        # pure cohort matrix + retention summary (new/returning/lapsed)
   lib/marketing/
     segments.ts       # pure segments (lapsed/active/birthday) + message templating
     run.ts            # lifecycle automations runner (birthday/win-back/festival)
