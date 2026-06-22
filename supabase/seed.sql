@@ -325,3 +325,35 @@ select
   p.service_discount_pct, p.product_discount_pct, p.price_paise, now() + interval '365 days'
 from plan p
 join customers cu on cu.organization_id = p.organization_id and cu.phone = '+919800000002';
+
+-- -----------------------------------------------------------------------------
+-- Phase 4: a second branch so the chain overview consolidates a real network.
+-- The seeded owner is org-wide (branch_id null), so they see this branch too.
+-- It gets the same service menu; sales accrue once you ring up bills there.
+-- -----------------------------------------------------------------------------
+update organizations set type = 'chain' where name = 'Glow & Co.';
+
+with branch2 as (
+  insert into branches (
+    organization_id, name, city, gstin, timezone,
+    address, phone, upi_vpa, open_hour, close_hour, invoice_prefix,
+    default_service_commission_pct, default_product_commission_pct
+  )
+  select
+    id, 'Glow & Co. — Jubilee Hills', 'Hyderabad', '36ABCDE1234F1Z5', 'Asia/Kolkata',
+    'Road No. 36, Jubilee Hills', '+919876543211', 'glowandco2@upi', 10, 20, 'GLO2',
+    30, 10
+  from organizations where name = 'Glow & Co.'
+  returning id, organization_id
+)
+insert into services (organization_id, branch_id, name, category, price_paise, gst_rate, hsn_sac, duration_min)
+select
+  b.organization_id, b.id, s.name, s.category, s.price_paise, 18.00, '999721', s.duration_min
+from branch2 b
+cross join (values
+  ('Signature Haircut & Style', 'Hair',     80000,  45),
+  ('Global Hair Colour',        'Hair',     350000, 120),
+  ('Express Glow Facial',       'Skin',     150000, 60),
+  ('Classic Mani + Pedi',       'Nails',    120000, 75),
+  ('Beard Sculpt & Trim',       'Grooming', 40000,  30)
+) as s(name, category, price_paise, duration_min);

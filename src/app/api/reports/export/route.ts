@@ -35,8 +35,13 @@ export async function GET(req: NextRequest) {
   if (!ctx.isAdmin) return new Response("Forbidden", { status: 403 });
 
   const sp = req.nextUrl.searchParams;
-  const branchId = sp.get("branch") ?? ctx.branches[0]?.id ?? "";
-  if (!ctx.branches.some((b) => b.id === branchId)) {
+  const branchParam = sp.get("branch") ?? ctx.branches[0]?.id ?? "";
+  // "all" = consolidated across every branch the owner can see (chain export).
+  const branchIds =
+    branchParam === "all"
+      ? ctx.branches.map((b) => b.id)
+      : ctx.branches.filter((b) => b.id === branchParam).map((b) => b.id);
+  if (branchIds.length === 0) {
     return new Response("Unknown branch", { status: 400 });
   }
   const period = sp.get("period") === "fy" ? "fy" : "month";
@@ -50,7 +55,7 @@ export async function GET(req: NextRequest) {
     const { data } = await supabase
       .from("invoices")
       .select("number, created_at, gstin, subtotal_paise, discount_paise, cgst_paise, sgst_paise, igst_paise, total_paise, payment_method, status, customers(name, phone)")
-      .eq("branch_id", branchId)
+      .in("branch_id", branchIds)
       .eq("status", "paid")
       .gte("created_at", start)
       .order("created_at");
@@ -67,7 +72,7 @@ export async function GET(req: NextRequest) {
     const { data } = await supabase
       .from("invoice_items")
       .select("hsn_sac, gst_rate, qty, taxable_paise, tax_paise, invoices!inner(branch_id, status, created_at, igst_paise)")
-      .eq("invoices.branch_id", branchId)
+      .in("invoices.branch_id", branchIds)
       .eq("invoices.status", "paid")
       .gte("invoices.created_at", start);
     const items: ItemRow[] = ((data ?? []) as unknown as {
@@ -85,7 +90,8 @@ export async function GET(req: NextRequest) {
   }
 
   const label = period === "fy" ? `FY${financialYear()}` : istYmd(new Date()).slice(0, 7);
-  const filename = `salonms-${type}-${label}.csv`;
+  const scope = branchParam === "all" ? "all-branches-" : "";
+  const filename = `salonms-${scope}${type}-${label}.csv`;
 
   // Prepend a UTF-8 BOM so Excel opens Unicode correctly.
   return new Response("﻿" + csv, {

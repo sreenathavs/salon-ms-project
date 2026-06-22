@@ -48,6 +48,7 @@ Copy-Item .env.example .env.local
 #       supabase/migrations/0015_purchase_orders.sql
 #       supabase/migrations/0016_memberships.sql
 #       supabase/migrations/0017_payment_links.sql
+#       supabase/migrations/0018_chain.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -204,6 +205,25 @@ needs a **BSP** (Gupshup/Interakt/AiSensy) **+ DLT-registered templates** (TRAI)
 pipeline runs end-to-end (rows show *Sent · stub*). Point any scheduler at
 `/api/notify/dispatch` (header `x-cron-secret` or `?key=`). The manual `wa.me`
 share links remain as the one-tap fallback.
+
+### Phase 4 — Multi-branch / chain overview
+
+Run a network from one screen — consolidated totals plus a per-branch breakdown,
+and grow the chain by adding branches:
+
+```
+/staff/chain                 network revenue/GST/bills/avg ticket + per-branch table (month/FY)
+                             consolidated CSV export (branch=all) + "Add a branch"
+/api/reports/export?branch=all   sales register / GSTR-1 / HSN across every branch
+```
+
+The org → branch hierarchy and **org-wide** memberships (`branch_id null`) exist
+from Phase 1, so an owner already sees every branch through `app_branch_ids()`.
+This layer adds the missing pieces: a `branch_insert` RLS policy so an owner/manager
+can add a branch from the app, a pure cross-branch rollup
+([src/lib/reports/chain.ts](src/lib/reports/chain.ts)), and an `branch=all`
+consolidated export. New branches appear automatically for the org-wide owner —
+no extra membership needed.
 
 ### Phase 3 — Retail products & inventory (combined POS)
 
@@ -446,7 +466,7 @@ src/
     pay/              # Phase 3 public pay-by-link page (/pay/[token]) — no login
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
                       #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages,
-                      #   suppliers, purchase-orders, memberships
+                      #   suppliers, purchase-orders, memberships, chain
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -469,6 +489,7 @@ src/
     apply.ts          # resolve a code (lookup + usage limits) and record a redemption
   lib/reports/
     gst.ts            # pure GST aggregations (rate/HSN summary, register) + CSV builder
+    chain.ts          # pure cross-branch rollup: per-branch summary + network totals
   lib/packages/
     engine.ts         # pure prepaid-package helpers: sessions left, usable, status
   lib/purchasing/
@@ -514,6 +535,7 @@ supabase/
     0015_purchase_orders.sql    # suppliers + purchase orders (receive into stock ledger)
     0016_memberships.sql        # membership plans + customer memberships (standing discount)
     0017_payment_links.sql      # pay-by-link & split-the-bill (public /pay/[token])
+    0018_chain.sql              # Phase 4: branch_insert policy (owner adds branches)
 ```
 
 ## Multi-tenancy model
