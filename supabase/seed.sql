@@ -298,3 +298,30 @@ where p.sku in ('GLO-BRD-050', 'GLO-HPS-200');
 
 -- Advance the per-branch PO counter past the seeded number so next_po_seq() is safe.
 update branches set po_seq = 1 where name = 'Glow & Co. — Banjara Hills';
+
+-- -----------------------------------------------------------------------------
+-- Phase 3: a membership plan + a demo member (Karan Shah) so the catalogue, the
+-- standing-discount auto-apply at checkout and the customer view have data. The
+-- ₹2,000/yr "Glow Club" gives 15% off services and 10% off retail.
+-- -----------------------------------------------------------------------------
+with plan as (
+  insert into membership_plans (
+    organization_id, branch_id, name, price_paise, duration_days,
+    service_discount_pct, product_discount_pct, perks
+  )
+  select
+    b.organization_id, b.id, 'Glow Club — Annual', 200000, 365,
+    15.00, 10.00, 'Priority booking + birthday gift'
+  from branches b
+  where b.name = 'Glow & Co. — Banjara Hills'
+  returning id, organization_id, branch_id, name, price_paise, service_discount_pct, product_discount_pct
+)
+insert into customer_memberships (
+  organization_id, branch_id, plan_id, customer_id, name,
+  service_discount_pct, product_discount_pct, price_paise, expires_at
+)
+select
+  p.organization_id, p.branch_id, p.id, cu.id, p.name,
+  p.service_discount_pct, p.product_discount_pct, p.price_paise, now() + interval '365 days'
+from plan p
+join customers cu on cu.organization_id = p.organization_id and cu.phone = '+919800000002';

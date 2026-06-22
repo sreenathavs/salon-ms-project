@@ -11,6 +11,7 @@ import {
 import { recordEarnings } from "@/lib/commissions/record";
 import { redeemGiftCard } from "@/lib/giftcards/redeem";
 import { resolveCoupon, recordCouponRedemption } from "@/lib/coupons/apply";
+import { resolveMembershipDiscount } from "@/lib/memberships/apply";
 import { isUsable, statusAfterConsume } from "@/lib/packages/engine";
 
 const METHODS = ["upi", "cash", "card"];
@@ -173,7 +174,24 @@ export async function issueInvoice(formData: FormData): Promise<void> {
     }
   }
 
-  const { lines, totals } = computeInvoice(items, discountPaise + couponDiscountPaise, interState);
+  // Apply the customer's standing membership benefit automatically (a discount on
+  // the inclusive subtotals, folded into the pool like a coupon). Service line is
+  // index 0; the rest are retail products.
+  const serviceInclPaise = items[0] ? items[0].qty * items[0].unitInclPaise : 0;
+  const productInclPaise = subtotalInclPaise - serviceInclPaise;
+  const membership = await resolveMembershipDiscount(supabase, {
+    organizationId: appt!.organization_id,
+    customerId: appt!.customer_id,
+    serviceInclPaise,
+    productInclPaise,
+  });
+  const membershipDiscountPaise = membership?.discountPaise ?? 0;
+
+  const { lines, totals } = computeInvoice(
+    items,
+    discountPaise + couponDiscountPaise + membershipDiscountPaise,
+    interState,
+  );
 
   // Atomic, authorised invoice number.
   const { data: seq, error: seqErr } = await supabase.rpc("next_invoice_seq", {
@@ -203,6 +221,7 @@ export async function issueInvoice(formData: FormData): Promise<void> {
       deposit_paise: depositPaise,
       tip_paise: tipPaise,
       coupon_id: couponId,
+      membership_id: membership?.membershipId ?? null,
       status: "paid",
       payment_method: method,
       paid_at: new Date().toISOString(),

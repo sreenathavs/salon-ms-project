@@ -46,6 +46,7 @@ Copy-Item .env.example .env.local
 #       supabase/migrations/0013_coupons.sql
 #       supabase/migrations/0014_packages.sql
 #       supabase/migrations/0015_purchase_orders.sql
+#       supabase/migrations/0016_memberships.sql
 #       supabase/seed.sql
 #    Option B — Supabase CLI:
 #       supabase link --project-ref <your-ref>
@@ -344,6 +345,28 @@ ordered → part-received → received from the receipts; pure helpers (outstand
 receipt status, totals, payable) live in
 [src/lib/purchasing/engine.ts](src/lib/purchasing/engine.ts).
 
+### Phase 3 — Memberships
+
+Sell paid plans that grant a **standing discount** for a validity window, applied
+automatically whenever the member checks out:
+
+```
+/staff/memberships           sell a plan to a customer; admin: plan catalogue + members list
+/staff/checkout/[id]         member banner; the plan's % off is folded into the bill automatically
+/staff/sale                  walk-in retail honours the member's retail discount too
+/staff/customers/[id]        a customer's memberships & benefit
+```
+
+**GST treatment:** the membership fee is a taxable supply of service, so the time
+of supply is the **sale** — selling a plan issues a normal GST invoice (fee taxed
+at its rate, SAC 999599). The standing benefit then reduces the **taxable value**
+of the member's future bills — an inclusive-subtotal discount folded into the same
+pool as coupons/manual discounts, so there's no special tax handling at redemption.
+Benefit %s are snapshotted onto each `customer_memberships` row (so later plan
+edits don't change a sold membership); the best active plan is picked at checkout
+([src/lib/memberships/engine.ts](src/lib/memberships/engine.ts),
+[apply.ts](src/lib/memberships/apply.ts)).
+
 ### Phase 1 (finished) — front desk: admin, calendar, POS & GST invoices
 
 The staff/owner side now exists end-to-end under `/staff` (all RLS-scoped — staff
@@ -400,7 +423,7 @@ src/
     review/           # Phase 2 customer review flow (rate a completed visit)
     staff/            # front desk: home, setup, settings, calendar, checkout, invoice, waitlist, customers,
                       #   reports, messages, inventory, sale, payroll, gift-cards, coupons, packages,
-                      #   suppliers, purchase-orders
+                      #   suppliers, purchase-orders, memberships
   lib/supabase/
     client.ts         # browser client (anon key, RLS-gated)
     server.ts         # server client (cookie-based session)
@@ -427,6 +450,9 @@ src/
     engine.ts         # pure prepaid-package helpers: sessions left, usable, status
   lib/purchasing/
     engine.ts         # pure PO helpers: outstanding, receipt status, totals, payable
+  lib/memberships/
+    engine.ts         # pure membership helpers: active, benefit %, best plan
+    apply.ts          # resolve a customer's standing benefit + discount for a bill
   lib/payments/
     provider.ts       # provider-agnostic PaymentProvider interface
     stub.ts           # sandbox adapter (settles inline, no real charge)
@@ -460,6 +486,7 @@ supabase/
     0013_coupons.sql            # discount codes / festival offers + redemption log
     0014_packages.sql           # prepaid session packages + redemption log
     0015_purchase_orders.sql    # suppliers + purchase orders (receive into stock ledger)
+    0016_memberships.sql        # membership plans + customer memberships (standing discount)
 ```
 
 ## Multi-tenancy model

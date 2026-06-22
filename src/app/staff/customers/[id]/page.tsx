@@ -5,6 +5,7 @@ import { getStaffContext } from "@/lib/staff/context";
 import { formatINR } from "@/lib/billing/gst";
 import { effectiveStatus, type GiftCardState } from "@/lib/giftcards/engine";
 import { sessionsLeft, effectiveStatus as packageStatus, type PackageState } from "@/lib/packages/engine";
+import { effectiveStatus as membershipStatus, benefitLabel, type MembershipState } from "@/lib/memberships/engine";
 
 const STATUS_LABEL: Record<string, string> = {
   booked: "Booked", confirmed: "Confirmed", completed: "Completed",
@@ -31,7 +32,7 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
     .maybeSingle();
   if (!customer) notFound();
 
-  const [{ data: acct }, { data: apptRaw }, { data: invData }, { data: cardData }, { data: pkgData }] = await Promise.all([
+  const [{ data: acct }, { data: apptRaw }, { data: invData }, { data: cardData }, { data: pkgData }, { data: memData }] = await Promise.all([
     supabase
       .from("loyalty_accounts")
       .select("points_balance, lifetime_points, tier, current_streak")
@@ -59,6 +60,11 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
       .select("id, name, sessions_total, sessions_used, status, expires_at")
       .eq("customer_id", customer.id)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("customer_memberships")
+      .select("id, name, service_discount_pct, product_discount_pct, status, expires_at")
+      .eq("customer_id", customer.id)
+      .order("created_at", { ascending: false }),
   ]);
 
   const appts = (apptRaw ?? []) as unknown as {
@@ -68,6 +74,7 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
   const invoices = (invData ?? []) as { id: string; number: string; total_paise: number; status: string; created_at: string }[];
   const giftCards = (cardData ?? []) as (GiftCardState & { code: string })[];
   const packages = (pkgData ?? []) as (PackageState & { id: string; name: string })[];
+  const memberships = (memData ?? []) as (MembershipState & { id: string; name: string })[];
 
   const completed = appts.filter((a) => a.status === "completed").length;
   const spend = invoices.filter((i) => i.status === "paid").reduce((s, i) => s + i.total_paise, 0);
@@ -93,6 +100,24 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
             {acct.lifetime_points} lifetime pts{acct.current_streak > 0 ? ` · 🔥 ${acct.current_streak}-visit streak` : ""}
           </span>
         </div>
+      )}
+
+      {/* Memberships */}
+      {memberships.length > 0 && (
+        <>
+          <h2 style={{ fontSize: 16, marginTop: 22, marginBottom: 8 }}>Memberships</h2>
+          <div style={{ display: "grid", gap: 8 }}>
+            {memberships.map((m) => (
+              <div key={m.id} className="card" style={{ margin: 0, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span>
+                  <div style={{ fontWeight: 600 }}>{m.name}</div>
+                  <div className="muted" style={{ fontSize: 12 }}>{benefitLabel(m)}</div>
+                </span>
+                <span className="muted" style={{ fontSize: 12, textTransform: "capitalize" }}>{membershipStatus(m)}</span>
+              </div>
+            ))}
+          </div>
+        </>
       )}
 
       {/* Gift cards */}

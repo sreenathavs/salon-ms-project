@@ -5,6 +5,7 @@ import { getStaffContext } from "@/lib/staff/context";
 import { computeInvoice, formatINR } from "@/lib/billing/gst";
 import { upiIntentUrl } from "@/lib/billing/upi";
 import { isUsable, sessionsLeft, type PackageState } from "@/lib/packages/engine";
+import { bestActiveMembership, benefitLabel, type MembershipState } from "@/lib/memberships/engine";
 import { issueInvoice } from "./actions";
 
 export default async function CheckoutPage({
@@ -88,6 +89,14 @@ export default async function CheckoutPage({
     .eq("status", "active");
   const packages = ((pkgRows ?? []) as (PackageState & { id: string; name: string })[]).filter((p) => isUsable(p));
 
+  // Standing membership benefit — applied automatically when the invoice is issued.
+  const { data: memRows } = await supabase
+    .from("customer_memberships")
+    .select("name, service_discount_pct, product_discount_pct, status, expires_at")
+    .eq("customer_id", appt.customer_id)
+    .eq("status", "active");
+  const membership = bestActiveMembership((memRows ?? []) as (MembershipState & { name: string })[]);
+
   // Deposit already collected for this booking (credited against the bill).
   const { data: deposit } = await supabase
     .from("payments")
@@ -130,6 +139,15 @@ export default async function CheckoutPage({
       </p>
 
       {searchParams.error && <p style={{ color: "#dc2626" }} role="alert">{searchParams.error}</p>}
+
+      {membership && (
+        <div className="card" style={{ margin: "0 0 12px", background: "#f0fdf4", borderColor: "#bbf7d0" }}>
+          <strong style={{ fontSize: 14 }}>⭐ Member · {membership.name}</strong>
+          <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
+            {benefitLabel(membership)} — applied automatically on this bill.
+          </div>
+        </div>
+      )}
 
       {/* Bill preview (before discount) */}
       <div className="card" style={{ display: "grid", gap: 6 }}>

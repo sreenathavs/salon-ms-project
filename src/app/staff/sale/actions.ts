@@ -12,6 +12,7 @@ import {
 import { recordEarnings } from "@/lib/commissions/record";
 import { redeemGiftCard } from "@/lib/giftcards/redeem";
 import { resolveCoupon, recordCouponRedemption } from "@/lib/coupons/apply";
+import { resolveMembershipDiscount } from "@/lib/memberships/apply";
 
 const METHODS = ["upi", "cash", "card"];
 
@@ -125,7 +126,21 @@ export async function recordSale(formData: FormData): Promise<void> {
     }
   }
 
-  const { lines, totals } = computeInvoice(items, discountPaise + couponDiscountPaise, interState);
+  // A walk-in retail sale is all products, so the membership benefit uses the
+  // retail discount on the whole inclusive subtotal (folded in like a coupon).
+  const membership = await resolveMembershipDiscount(supabase, {
+    organizationId: branch!.organization_id,
+    customerId,
+    serviceInclPaise: 0,
+    productInclPaise: subtotalInclPaise,
+  });
+  const membershipDiscountPaise = membership?.discountPaise ?? 0;
+
+  const { lines, totals } = computeInvoice(
+    items,
+    discountPaise + couponDiscountPaise + membershipDiscountPaise,
+    interState,
+  );
 
   const { data: seq, error: seqErr } = await supabase.rpc("next_invoice_seq", { p_branch_id: branchId });
   if (seqErr || seq == null) {
@@ -152,6 +167,7 @@ export async function recordSale(formData: FormData): Promise<void> {
       deposit_paise: 0,
       tip_paise: tipPaise,
       coupon_id: couponId,
+      membership_id: membership?.membershipId ?? null,
       status: "paid",
       payment_method: method,
       paid_at: new Date().toISOString(),

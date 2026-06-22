@@ -58,6 +58,7 @@ export default async function StaffHome() {
         <Tile href="/staff/sale" title="Sell products" desc="Walk-in retail, GST bill" />
         <Tile href="/staff/gift-cards" title="Gift cards" desc="Sell & redeem stored-value cards" />
         <Tile href="/staff/packages" title="Packages" desc="Prepaid session bundles" />
+        <Tile href="/staff/memberships" title="Memberships" desc="Paid plans with standing perks" />
         <Tile href="/staff/customers" title="Customers" desc="Visit history, spend & loyalty" />
         <Tile href="/staff/inventory" title="Inventory" desc="Stock levels & low-stock alerts" />
         {ctx.isAdmin && (
